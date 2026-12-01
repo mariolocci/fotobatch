@@ -18,9 +18,10 @@ function App() {
   const [indexing, setIndexing] = useState(false);
   const [indexingError, setIndexingError] = useState("");
   const [indexingResult, setIndexingResult] = useState(null);
-  const [facets, setFacets] = useState({ monthYears: [], localities: [] });
+  const [facets, setFacets] = useState({ monthYears: [], localities: [], manualTags: [] });
   const [selectedMonthYear, setSelectedMonthYear] = useState("");
   const [selectedLocality, setSelectedLocality] = useState("");
+  const [selectedManualTag, setSelectedManualTag] = useState("");
   const [selectedItem, setSelectedItem] = useState(null);
   const [tagInputs, setTagInputs] = useState({});
   const [taggingPath, setTaggingPath] = useState("");
@@ -58,7 +59,8 @@ function App() {
         if (!cancelled) {
           setFacets({
             monthYears: data.monthYears ?? [],
-            localities: data.localities ?? []
+            localities: data.localities ?? [],
+            manualTags: data.manualTags ?? []
           });
         }
       } catch {
@@ -74,7 +76,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!query && !selectedMonthYear && !selectedLocality) {
+    if (!query && !selectedMonthYear && !selectedLocality && !selectedManualTag) {
       return;
     }
 
@@ -100,6 +102,9 @@ function App() {
         if (selectedLocality) {
           params.set("locality", selectedLocality);
         }
+        if (selectedManualTag) {
+          params.set("tag", selectedManualTag);
+        }
 
         const response = await fetch(`/api/gallery/search?${params.toString()}`, {
           signal: controller.signal
@@ -124,7 +129,7 @@ function App() {
     load();
 
     return () => controller.abort();
-  }, [query, page, syntax, selectedMonthYear, selectedLocality, refreshVersion]);
+  }, [query, page, syntax, selectedMonthYear, selectedLocality, selectedManualTag, refreshVersion]);
 
   useEffect(() => {
     function onKeyDown(event) {
@@ -149,12 +154,14 @@ function App() {
     setPage(0);
     setSelectedMonthYear("");
     setSelectedLocality("");
+    setSelectedManualTag("");
     setQuery(input.trim());
   }
 
   function onSelectMonthYear(value) {
     setPage(0);
     setSelectedLocality("");
+    setSelectedManualTag("");
     setSelectedMonthYear(value);
     setInput("");
     setQuery("");
@@ -163,7 +170,17 @@ function App() {
   function onSelectLocality(value) {
     setPage(0);
     setSelectedMonthYear("");
+    setSelectedManualTag("");
     setSelectedLocality(value);
+    setInput("");
+    setQuery("");
+  }
+
+  function onSelectManualTag(value) {
+    setPage(0);
+    setSelectedMonthYear("");
+    setSelectedLocality("");
+    setSelectedManualTag(value);
     setInput("");
     setQuery("");
   }
@@ -172,6 +189,7 @@ function App() {
     setPage(0);
     setSelectedMonthYear("");
     setSelectedLocality("");
+    setSelectedManualTag("");
   }
 
   function onPrev() {
@@ -257,7 +275,8 @@ function App() {
         const facetsData = await facetsResponse.json();
         setFacets({
           monthYears: facetsData.monthYears ?? [],
-          localities: facetsData.localities ?? []
+          localities: facetsData.localities ?? [],
+          manualTags: facetsData.manualTags ?? []
         });
       }
     } catch (e) {
@@ -316,7 +335,7 @@ function App() {
 
       {activePage === SEARCH_PAGE && (
         <>
-      <section className={query || selectedMonthYear || selectedLocality ? "search-box compact" : "search-box"}>
+      <section className={query || selectedMonthYear || selectedLocality || selectedManualTag ? "search-box compact" : "search-box"}>
         <h1>FotoBatch Search</h1>
         <form onSubmit={onSubmit}>
           <input
@@ -337,7 +356,7 @@ function App() {
         </form>
       </section>
 
-      {(query || selectedMonthYear || selectedLocality) && (
+      {(query || selectedMonthYear || selectedLocality || selectedManualTag) && (
         <section className="results-layout">
           <section className="results">
           <header>
@@ -345,6 +364,7 @@ function App() {
               {query && <>Query: <strong>{query}</strong></>}
               {!query && selectedMonthYear && <>Filtro data: <strong>{formatMonthYearKey(selectedMonthYear)}</strong></>}
               {!query && selectedLocality && <>Filtro localita: <strong>{selectedLocality}</strong></>}
+              {!query && selectedManualTag && <>Filtro tag: <strong>{selectedManualTag}</strong></>}
               {" - "}Pagina {page + 1}
             </p>
           </header>
@@ -465,6 +485,23 @@ function App() {
                       type="button"
                       className={selectedLocality === facet.key ? "facet active" : "facet"}
                       onClick={() => onSelectLocality(facet.key)}
+                    >
+                      {facet.label} <span>({facet.count})</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section className="facet-group">
+              <h4>Tag manuali</h4>
+              <ul>
+                {facets.manualTags.map((facet) => (
+                  <li key={facet.key}>
+                    <button
+                      type="button"
+                      className={selectedManualTag === facet.key ? "facet active" : "facet"}
+                      onClick={() => onSelectManualTag(facet.key)}
                     >
                       {facet.label} <span>({facet.count})</span>
                     </button>

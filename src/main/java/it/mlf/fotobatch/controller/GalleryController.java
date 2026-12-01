@@ -59,7 +59,7 @@ public class GalleryController {
     private final SearchService searchService;
     private final SearchFacetService searchFacetService;
     private final PhotoPresentationService photoPresentationService;
-    private final FolderTagService folderTagService;
+ 
 
     @GetMapping("/facets")
     public SearchFacets facets() {
@@ -74,21 +74,25 @@ public class GalleryController {
                                   @RequestParam(name = "month", required = false) @Min(1) @Max(12) Integer month,
                                   @RequestParam(name = "year", required = false) @Min(1) Integer year,
                                   @RequestParam(name = "locality", required = false) String locality,
+                                  @RequestParam(name = "tag", required = false) String manualTag,
                                   @RequestParam(name = "syntax", defaultValue = "metadata") String syntax) {
-        log.info("GET /api/gallery/search page={} size={} syntax={} hasQuery={} month={} year={} locality={}",
+        log.info("GET /api/gallery/search page={} size={} syntax={} hasQuery={} month={} year={} locality={} tag={}",
                 page,
                 size,
                 syntax,
                 query != null && !query.isBlank(),
                 month,
                 year,
-                locality);
+                locality,
+                manualTag);
         int from = page * size;
         int fetchLimit = from + size + 1;
 
         List<PhotoMetadataEntity> rawHits;
         if (locality != null && !locality.isBlank()) {
             rawHits = searchService.searchByLocality(locality, fetchLimit);
+        } else if (manualTag != null && !manualTag.isBlank()) {
+            rawHits = searchService.searchByManualTag(manualTag, fetchLimit);
         } else if (month != null || year != null) {
             if (month == null || year == null) {
                 throw new IllegalArgumentException("month and year must be provided together");
@@ -176,16 +180,7 @@ public class GalleryController {
         return fileResponse(file);
     }
 
-    @PostMapping("/tag")
-    public FolderTagUpdateResult addTag(@RequestBody @Valid FolderTagRequest request) {
-        log.info("POST /api/gallery/tag path={} tag={}", request.path(), request.tag());
-        try {
-            return folderTagService.addTagToFolderOfItem(request.path(), request.tag());
-        } catch (IllegalArgumentException ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
-        }
-    }
-
+    
     private byte[] convertDngToJpeg(Path file) throws IOException {
         log.debug("Converting DNG to JPEG for {}", file);
         BufferedImage image = readDngUsingDcrawEmu(file);

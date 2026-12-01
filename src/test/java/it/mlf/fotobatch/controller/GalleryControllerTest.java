@@ -90,14 +90,16 @@ class GalleryControllerTest {
     void shouldReturnFacets() throws Exception {
         SearchFacets facets = new SearchFacets(
                 List.of(new SearchFacetValue("2024-05", "05/2024", 10)),
-                List.of(new SearchFacetValue("Rome", "Rome", 7))
+                List.of(new SearchFacetValue("Rome", "Rome", 7)),
+                List.of(new SearchFacetValue("family day", "family day", 3))
         );
         when(searchFacetService.loadFacets()).thenReturn(facets);
 
         mockMvc.perform(get("/api/gallery/facets"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.monthYears[0].key").value("2024-05"))
-                .andExpect(jsonPath("$.localities[0].label").value("Rome"));
+                .andExpect(jsonPath("$.localities[0].label").value("Rome"))
+                .andExpect(jsonPath("$.manualTags[0].label").value("family day"));
     }
 
     @Test
@@ -155,6 +157,34 @@ class GalleryControllerTest {
                 .andExpect(jsonPath("$.items.length()").value(2));
 
         verify(searchService).searchByLocality(eq("Rome"), eq(3));
+    }
+
+    @Test
+    void shouldSearchByManualTagFilter() throws Exception {
+        PhotoMetadataEntity entity = sampleEntity();
+        PhotoSearchItem item = new PhotoSearchItem(
+                "/photos/a.jpg",
+                "Rome - a.jpg",
+                "2024:05:12 10:11:12",
+                "Nikon D750",
+                "6016x4016",
+                "jpg",
+                "4.2 MB",
+                "{\"cameraModel\":\"D750\"}",
+                List.of("family day"),
+                List.of()
+        );
+        when(searchService.searchByManualTag("family day", 3)).thenReturn(List.of(entity, entity, entity));
+        when(photoPresentationService.toSearchItem(entity)).thenReturn(item);
+
+        mockMvc.perform(get("/api/gallery/search")
+                        .queryParam("tag", "family day")
+                        .queryParam("page", "0")
+                        .queryParam("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(2));
+
+        verify(searchService).searchByManualTag(eq("family day"), eq(3));
     }
 
     @Test

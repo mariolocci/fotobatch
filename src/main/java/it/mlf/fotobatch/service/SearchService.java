@@ -214,7 +214,51 @@ public class SearchService {
         return hits;
     }
 
+    @Transactional(readOnly = true)
+    public List<PhotoMetadataEntity> searchByManualTag(String tag, int limit) {
+        log.info("Search by manual tag tag='{}' limit={}", tag, limit);
+        String normalizedTag = normalizeTag(tag);
+        if (normalizedTag.isEmpty()) {
+            throw new IllegalArgumentException("tag must not be blank");
+        }
+
+        List<PhotoMetadataEntity> indexedHits = Search.session(entityManager)
+                .search(PhotoMetadataEntity.class)
+                .where(f -> f.simpleQueryString()
+                        .fields("manualTags")
+                        .matching(normalizedTag))
+                .sort(f -> f.composite()
+                        .add(f.field("dateTimeOriginal").desc().missing().last())
+                        .add(f.field("metadataYear").desc().missing().last())
+                        .add(f.field("metadataMonth").desc().missing().last())
+                        .add(f.score()))
+                .fetchHits(limit);
+        if (!indexedHits.isEmpty()) {
+            log.debug("Manual tag search matched {} photos using index", indexedHits.size());
+            return indexedHits;
+        }
+
+        List<PhotoMetadataEntity> fallbackHits = entityManager.createQuery("""
+                        select p
+                        from PhotoMetadataEntity p
+                        where lower(coalesce(p.manualTags, '')) like :term
+                        order by p.dateTimeOriginal desc nulls last, p.metadataYear desc nulls last, p.metadataMonth desc nulls last
+                        """, PhotoMetadataEntity.class)
+                .setParameter("term", "%" + normalizedTag + "%")
+                .setMaxResults(limit)
+                .getResultList();
+        log.debug("Manual tag search matched {} photos using fallback", fallbackHits.size());
+        return fallbackHits;
+    }
+
     private String normalizeLocality(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+    }
+
+    private String normalizeTag(String value) {
         if (value == null) {
             return "";
         }

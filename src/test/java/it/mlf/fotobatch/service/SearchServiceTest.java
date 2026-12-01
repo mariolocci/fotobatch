@@ -82,6 +82,21 @@ class SearchServiceTest {
         assertEquals("/foto/casa/foto2.jpeg", hits.get(1).getFilePath());
     }
 
+    @Test
+    void shouldFindPhotosByManualTagQuickFilter() {
+        photoMetadataRepository.save(entity("/foto/casa/foto1.jpeg", "2025:04:10 10:00:00", "2025", "04", "holiday"));
+        photoMetadataRepository.save(entity("/foto/casa/foto2.jpeg", "2024:05:10 10:00:00", "2024", "05", "travel"));
+        photoMetadataRepository.save(entity("/foto/vacanza/foto3.jpeg", "2026:01:10 10:00:00", "2026", "01", "sea"));
+
+        folderTagService.addTagToFolderOfItem("/foto/casa/foto1.jpeg", "compleanno giacomo");
+
+        List<PhotoMetadataEntity> hits = searchService.searchByManualTag("compleanno giacomo", 10);
+
+        assertEquals(2, hits.size());
+        assertEquals("/foto/casa/foto1.jpeg", hits.get(0).getFilePath());
+        assertEquals("/foto/casa/foto2.jpeg", hits.get(1).getFilePath());
+    }
+
     private PhotoMetadataEntity entity(String filePath,
                                        String dateTimeOriginal,
                                        String metadataYear,
