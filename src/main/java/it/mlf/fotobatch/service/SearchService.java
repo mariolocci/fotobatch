@@ -28,7 +28,7 @@ public class SearchService {
         log.info("Search by metadata query='{}' limit={}", query, limit);
         List<PhotoMetadataEntity> hits = Search.session(entityManager)
                 .search(PhotoMetadataEntity.class)
-                .where(f -> f.simpleQueryString()
+                .where(f -> f.match()
                         .fields(
                                 "metadataText",
                                 "title",
@@ -42,12 +42,44 @@ public class SearchService {
                                 "artist",
                                 "copyrightText",
                                 "software",
-                                "location"
+                                "location",
+                                "manualTags"
                         )
                         .matching(query))
+                .sort(f -> f.composite()
+                        .add(f.field("dateTimeOriginal").desc().missing().last())
+                        .add(f.field("metadataYear").desc().missing().last())
+                        .add(f.field("metadataMonth").desc().missing().last())
+                        .add(f.score()))
                 .fetchHits(limit);
-        log.debug("Metadata search hits={}", hits.size());
-        return hits;
+        if (!hits.isEmpty()) {
+            log.debug("Metadata search hits from index={}", hits.size());
+            return hits;
+        }
+
+        log.debug("Metadata search index returned 0 hits, using JPQL fallback");
+        String likeTerm = "%" + query.toLowerCase(Locale.ROOT) + "%";
+        List<PhotoMetadataEntity> fallbackHits = entityManager.createQuery("""
+                        select p
+                        from PhotoMetadataEntity p
+                        where lower(p.metadataText) like :term
+                           or lower(coalesce(p.title, '')) like :term
+                           or lower(coalesce(p.description, '')) like :term
+                           or lower(coalesce(p.cameraMake, '')) like :term
+                           or lower(coalesce(p.cameraModel, '')) like :term
+                           or lower(coalesce(p.lensModel, '')) like :term
+                           or lower(coalesce(p.keywords, '')) like :term
+                           or lower(coalesce(p.artist, '')) like :term
+                           or lower(coalesce(p.software, '')) like :term
+                           or lower(coalesce(p.location, '')) like :term
+                           or lower(coalesce(p.manualTags, '')) like :term
+                        order by p.dateTimeOriginal desc nulls last, p.metadataYear desc nulls last, p.metadataMonth desc nulls last
+                        """, PhotoMetadataEntity.class)
+                .setParameter("term", likeTerm)
+                .setMaxResults(limit)
+                .getResultList();
+        log.debug("Metadata search fallback hits={}", fallbackHits.size());
+        return fallbackHits;
     }
 
     @Transactional(readOnly = true)
@@ -72,9 +104,15 @@ public class SearchService {
                                 "artist",
                                 "copyrightText",
                                 "software",
-                                "location"
+                                "location",
+                                "manualTags"
                         )
                         .matching(luceneQuery))
+                .sort(f -> f.composite()
+                        .add(f.field("dateTimeOriginal").desc().missing().last())
+                        .add(f.field("metadataYear").desc().missing().last())
+                        .add(f.field("metadataMonth").desc().missing().last())
+                        .add(f.score()))
                 .fetchHits(limit);
         log.debug("Lucene search hits={}", hits.size());
         return hits;

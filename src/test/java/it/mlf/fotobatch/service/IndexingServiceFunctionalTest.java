@@ -114,7 +114,7 @@ class IndexingServiceFunctionalTest {
             assumeTrue(searchTerm != null && !searchTerm.isBlank(),
                     "No suitable searchable token found in indexed metadata");
 
-            List<PhotoMetadataEntity> hits = searchService.searchByMetadata(searchTerm, 50);
+            List<PhotoMetadataEntity> hits = searchService.searchByMetadata(searchTerm, 500);
 
             assertFalse(hits.isEmpty(), "Search should return at least one hit");
             assertTrue(

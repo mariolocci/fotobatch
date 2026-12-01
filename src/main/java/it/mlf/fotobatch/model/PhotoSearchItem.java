@@ -11,6 +11,7 @@ public record PhotoSearchItem(
         String format,
         String fileSize,
         String description,
-        List<String> duplicatePaths
+        List<String> duplicatePaths,
+        List<String> tags
 ) {
 }

@@ -22,6 +22,11 @@ function App() {
   const [selectedMonthYear, setSelectedMonthYear] = useState("");
   const [selectedLocality, setSelectedLocality] = useState("");
   const [selectedItem, setSelectedItem] = useState(null);
+  const [tagInputs, setTagInputs] = useState({});
+  const [taggingPath, setTaggingPath] = useState("");
+  const [taggingError, setTaggingError] = useState("");
+  const [taggingMessage, setTaggingMessage] = useState("");
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   const canSearch = useMemo(() => input.trim().length > 0, [input]);
 
@@ -119,7 +124,7 @@ function App() {
     load();
 
     return () => controller.abort();
-  }, [query, page, syntax, selectedMonthYear, selectedLocality]);
+  }, [query, page, syntax, selectedMonthYear, selectedLocality, refreshVersion]);
 
   useEffect(() => {
     function onKeyDown(event) {
@@ -185,6 +190,54 @@ function App() {
 
   function closePhotoModal() {
     setSelectedItem(null);
+  }
+
+  function onTagInputChange(filePath, value) {
+    setTagInputs((current) => ({
+      ...current,
+      [filePath]: value
+    }));
+  }
+
+  async function onAddTag(item) {
+    const rawTag = (tagInputs[item.filePath] || "").trim();
+    if (!rawTag) {
+      return;
+    }
+
+    setTaggingError("");
+    setTaggingMessage("");
+    setTaggingPath(item.filePath);
+    try {
+      const response = await fetch("/api/gallery/tag", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          path: item.filePath,
+          tag: rawTag
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Tag non applicato (${response.status})`);
+      }
+
+      const data = await response.json();
+      setTaggingMessage(
+        `Tag '${data.tag}' applicato alla cartella (${data.folderPath}). Foto coinvolte: ${data.taggedFiles}.`
+      );
+      setTagInputs((current) => ({
+        ...current,
+        [item.filePath]: ""
+      }));
+      setRefreshVersion((value) => value + 1);
+    } catch (e) {
+      setTaggingError(e.message || "Errore durante l'applicazione del tag");
+    } finally {
+      setTaggingPath("");
+    }
   }
 
   async function onStartIndexing() {
@@ -299,6 +352,8 @@ function App() {
           {loading && <p className="hint">Ricerca in corso...</p>}
           {error && <p className="error">{error}</p>}
           {!loading && !error && items.length === 0 && <p className="hint">Nessun risultato</p>}
+          {taggingError && <p className="error">{taggingError}</p>}
+          {taggingMessage && <p className="hint">{taggingMessage}</p>}
 
           <ul>
             {items.map((item) => (
@@ -329,6 +384,24 @@ function App() {
                     <p><strong>Dimensione:</strong> {item.fileSize || "N/D"}</p>
                   </div>
                   <p className="path">{item.filePath}</p>
+                  {Array.isArray(item.tags) && item.tags.length > 0 && (
+                    <p><strong>Tag:</strong> {item.tags.join(", ")}</p>
+                  )}
+                  <div className="search-actions">
+                    <input
+                      value={tagInputs[item.filePath] || ""}
+                      onChange={(event) => onTagInputChange(item.filePath, event.target.value)}
+                      placeholder="Aggiungi tag (es. compleanno giacomo)"
+                      aria-label={`tag-${item.filePath}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => onAddTag(item)}
+                      disabled={taggingPath === item.filePath || !(tagInputs[item.filePath] || "").trim()}
+                    >
+                      {taggingPath === item.filePath ? "Tag in corso..." : "Aggiungi tag cartella"}
+                    </button>
+                  </div>
                   {Array.isArray(item.duplicatePaths) && item.duplicatePaths.length > 0 && (
                     <details>
                       <summary>Duplicati ({item.duplicatePaths.length})</summary>

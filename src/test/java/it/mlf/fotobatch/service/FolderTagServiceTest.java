@@ -1,0 +1,112 @@
+package it.mlf.fotobatch.service;
+
+import it.mlf.fotobatch.entity.PhotoMetadataEntity;
+import it.mlf.fotobatch.model.FolderTagUpdateResult;
+import it.mlf.fotobatch.model.MetadataFieldValues;
+import it.mlf.fotobatch.repository.PhotoMetadataRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@SpringBootTest(properties = {
+        "fotobatch.cli.enabled=false",
+        "spring.datasource.url=jdbc:h2:mem:fotobatch-folder-tag-service;DB_CLOSE_DELAY=-1",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "spring.jpa.properties.hibernate.search.backend.directory.type=local-heap"
+})
+class FolderTagServiceTest {
+
+    @Autowired
+    private FolderTagService folderTagService;
+
+    @Autowired
+    private PhotoMetadataRepository photoMetadataRepository;
+
+    @MockBean
+    private LocationLookupService locationLookupService;
+
+    @BeforeEach
+    void setUp() {
+        photoMetadataRepository.deleteAll();
+    }
+
+    @Test
+    void shouldApplyTagOnlyToDirectParentFolder() {
+        photoMetadataRepository.save(entity("/photos/events/one.jpg"));
+        photoMetadataRepository.save(entity("/photos/events/two.jpg"));
+        photoMetadataRepository.save(entity("/photos/events/nested/three.jpg"));
+        photoMetadataRepository.save(entity("/photos/other/four.jpg"));
+
+        FolderTagUpdateResult result = folderTagService.addTagToFolderOfItem("/photos/events/one.jpg", "Family Day");
+
+        assertEquals("/photos/events", result.folderPath());
+        assertEquals(2, result.taggedFiles());
+        assertEquals(2, result.updatedFiles());
+
+        PhotoMetadataEntity one = photoMetadataRepository.findByFilePath("/photos/events/one.jpg").orElseThrow();
+        PhotoMetadataEntity two = photoMetadataRepository.findByFilePath("/photos/events/two.jpg").orElseThrow();
+        PhotoMetadataEntity nested = photoMetadataRepository.findByFilePath("/photos/events/nested/three.jpg").orElseThrow();
+        PhotoMetadataEntity other = photoMetadataRepository.findByFilePath("/photos/other/four.jpg").orElseThrow();
+
+        assertTrue(one.getManualTagList().contains("family day"));
+        assertTrue(two.getManualTagList().contains("family day"));
+        assertTrue(nested.getManualTagList().isEmpty());
+        assertTrue(other.getManualTagList().isEmpty());
+    }
+
+    @Test
+    void shouldNotDuplicateTagWhenAppliedTwice() {
+        photoMetadataRepository.save(entity("/photos/events/one.jpg"));
+        photoMetadataRepository.save(entity("/photos/events/two.jpg"));
+
+        folderTagService.addTagToFolderOfItem("/photos/events/one.jpg", "Family Day");
+        FolderTagUpdateResult secondRun = folderTagService.addTagToFolderOfItem("/photos/events/one.jpg", "family   day");
+
+        assertEquals(2, secondRun.taggedFiles());
+        assertEquals(0, secondRun.updatedFiles());
+
+        List<String> tags = photoMetadataRepository.findByFilePath("/photos/events/one.jpg")
+                .orElseThrow()
+                .getManualTagList();
+        assertEquals(1, tags.size());
+        assertEquals("family day", tags.getFirst());
+    }
+
+    private PhotoMetadataEntity entity(String filePath) {
+        MetadataFieldValues fields = new MetadataFieldValues(
+                "title",
+                "description",
+                "cameraMake",
+                "cameraModel",
+                "lensModel",
+                "2024:05:12 10:11:12",
+                "05",
+                "2024",
+                "100",
+                "f/2.8",
+                "1/125",
+                "35mm",
+                null,
+                null,
+                "keywords",
+                "artist",
+                null,
+                "software"
+        );
+        return new PhotoMetadataEntity(
+                filePath,
+                "hash-" + filePath.hashCode(),
+                "jpg",
+                "metadata text",
+                "{}",
+                fields
+        );
+    }
+}

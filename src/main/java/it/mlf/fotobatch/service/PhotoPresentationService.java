@@ -39,6 +39,7 @@ public class PhotoPresentationService {
         String resolution = resolveResolutionLabel(filePath);
         String fileSize = resolveFileSizeLabel(filePath);
         List<String> duplicatePaths = resolveDuplicatePaths(entity);
+        List<String> tags = entity.getManualTagList();
 
         return new PhotoSearchItem(
                 filePath,
@@ -49,7 +50,8 @@ public class PhotoPresentationService {
                 entity.getExtension(),
                 fileSize,
                 entity.getMetadataJson(),
-                duplicatePaths
+                duplicatePaths,
+                tags
         );
     }
 
