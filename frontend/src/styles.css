@@ -272,6 +272,24 @@ pre {
   margin: 10px 0 0;
 }
 
+.export-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.export-list li {
+  background: #f3f6fb;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.export-list p {
+  margin: 4px 0;
+}
+
 @media (max-width: 760px) {
   .results-layout {
     grid-template-columns: 1fr;

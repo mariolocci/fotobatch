@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 const PAGE_SIZE = 12;
 const SEARCH_PAGE = "search";
 const INDEXING_PAGE = "indexing";
+const TAG_EXPORT_PAGE = "tag-export";
 
 function App() {
   const [activePage, setActivePage] = useState(SEARCH_PAGE);
@@ -18,6 +19,9 @@ function App() {
   const [indexing, setIndexing] = useState(false);
   const [indexingError, setIndexingError] = useState("");
   const [indexingResult, setIndexingResult] = useState(null);
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const [exportData, setExportData] = useState(null);
   const [facets, setFacets] = useState({ monthYears: [], localities: [], manualTags: [] });
   const [selectedMonthYear, setSelectedMonthYear] = useState("");
   const [selectedLocality, setSelectedLocality] = useState("");
@@ -145,6 +149,13 @@ function App() {
 
     return undefined;
   }, [selectedItem]);
+
+  useEffect(() => {
+    if (activePage !== TAG_EXPORT_PAGE || exportData) {
+      return;
+    }
+    void loadTagExportPreview();
+  }, [activePage, exportData]);
 
   function onSubmit(event) {
     event.preventDefault();
@@ -316,6 +327,47 @@ function App() {
     }
   }
 
+  async function loadTagExportPreview() {
+    setExportLoading(true);
+    setExportError("");
+    try {
+      const response = await fetch("/api/gallery/tag/export?format=json");
+      if (!response.ok) {
+        throw new Error(`Export non disponibile (${response.status})`);
+      }
+      const data = await response.json();
+      setExportData(data);
+    } catch (e) {
+      setExportError(e.message || "Errore durante il caricamento export");
+    } finally {
+      setExportLoading(false);
+    }
+  }
+
+  async function onDownloadTagExport(format) {
+    setExportError("");
+    try {
+      const response = await fetch(`/api/gallery/tag/export?format=${encodeURIComponent(format)}`);
+      if (!response.ok) {
+        throw new Error(`Download export fallito (${response.status})`);
+      }
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const contentDisposition = response.headers.get("content-disposition") || "";
+      const filenameMatch = contentDisposition.match(/filename="?([^";]+)"?/i);
+      link.href = url;
+      link.download = filenameMatch?.[1] || `fotobatch-tags.${format}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (e) {
+      setExportError(e.message || "Errore durante il download export");
+    }
+  }
+
   function formatShotDate(raw) {
     if (!raw) {
       return "N/D";
@@ -360,6 +412,13 @@ function App() {
           onClick={() => setActivePage(INDEXING_PAGE)}
         >
           Indicizzazione
+        </button>
+        <button
+          type="button"
+          className={activePage === TAG_EXPORT_PAGE ? "tab active" : "tab"}
+          onClick={() => setActivePage(TAG_EXPORT_PAGE)}
+        >
+          Export tag
         </button>
       </nav>
 
@@ -579,6 +638,45 @@ function App() {
               <p>
                 <strong>Root mancanti:</strong> {indexingResult.missingRoots}
               </p>
+            </div>
+          )}
+        </section>
+      )}
+
+      {activePage === TAG_EXPORT_PAGE && (
+        <section className="indexing-panel">
+          <h2>Export Tag</h2>
+          <p>Esporta i tag manuali associati alle foto in CSV o JSON.</p>
+          <div className="search-actions">
+            <button type="button" onClick={loadTagExportPreview} disabled={exportLoading}>
+              {exportLoading ? "Aggiornamento..." : "Aggiorna elenco"}
+            </button>
+            <button type="button" onClick={() => onDownloadTagExport("csv")}>
+              Scarica CSV
+            </button>
+            <button type="button" onClick={() => onDownloadTagExport("json")}>
+              Scarica JSON
+            </button>
+          </div>
+
+          {exportError && <p className="error">{exportError}</p>}
+
+          {exportData && (
+            <div className="indexing-result">
+              <p><strong>Export UTC:</strong> {exportData.exportedAt || "N/D"}</p>
+              <p><strong>Foto taggate:</strong> {exportData.taggedPhotos ?? 0}</p>
+              <p><strong>Assegnazioni tag:</strong> {exportData.tagAssignments ?? 0}</p>
+              <details>
+                <summary>Anteprima file/tag ({exportData.items?.length || 0})</summary>
+                <ul className="export-list">
+                  {(exportData.items || []).map((item) => (
+                    <li key={item.filePath}>
+                      <p className="path">{item.filePath}</p>
+                      <p><strong>Tag:</strong> {Array.isArray(item.tags) ? item.tags.join(", ") : ""}</p>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             </div>
           )}
         </section>
