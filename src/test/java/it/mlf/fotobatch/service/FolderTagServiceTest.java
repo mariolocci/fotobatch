@@ -3,6 +3,7 @@ package it.mlf.fotobatch.service;
 import it.mlf.fotobatch.entity.PhotoMetadataEntity;
 import it.mlf.fotobatch.model.FolderTagUpdateResult;
 import it.mlf.fotobatch.model.MetadataFieldValues;
+import it.mlf.fotobatch.model.PhotoTagUpdateResult;
 import it.mlf.fotobatch.repository.PhotoMetadataRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -77,6 +78,36 @@ class FolderTagServiceTest {
                 .getManualTagList();
         assertEquals(1, tags.size());
         assertEquals("family day", tags.getFirst());
+    }
+
+    @Test
+    void shouldApplyTagOnlyToSelectedPhoto() {
+        photoMetadataRepository.save(entity("/photos/events/one.jpg"));
+        photoMetadataRepository.save(entity("/photos/events/two.jpg"));
+
+        PhotoTagUpdateResult result = folderTagService.addTagToSingleItem("/photos/events/one.jpg", "Family Day");
+
+        assertEquals("/photos/events/one.jpg", result.filePath());
+        assertEquals("Family Day", result.tag());
+        assertTrue(result.updated());
+
+        PhotoMetadataEntity one = photoMetadataRepository.findByFilePath("/photos/events/one.jpg").orElseThrow();
+        PhotoMetadataEntity two = photoMetadataRepository.findByFilePath("/photos/events/two.jpg").orElseThrow();
+
+        assertTrue(one.getManualTagList().contains("family day"));
+        assertTrue(two.getManualTagList().isEmpty());
+    }
+
+    @Test
+    void shouldReportNoUpdateWhenSingleTagAlreadyExists() {
+        photoMetadataRepository.save(entity("/photos/events/one.jpg"));
+
+        folderTagService.addTagToSingleItem("/photos/events/one.jpg", "Family Day");
+        PhotoTagUpdateResult secondRun = folderTagService.addTagToSingleItem("/photos/events/one.jpg", "family   day");
+
+        assertEquals("/photos/events/one.jpg", secondRun.filePath());
+        assertEquals("family day", secondRun.tag());
+        assertTrue(!secondRun.updated());
     }
 
     private PhotoMetadataEntity entity(String filePath) {

@@ -2,6 +2,7 @@ package it.mlf.fotobatch.service;
 
 import it.mlf.fotobatch.entity.PhotoMetadataEntity;
 import it.mlf.fotobatch.model.FolderTagUpdateResult;
+import it.mlf.fotobatch.model.PhotoTagUpdateResult;
 import it.mlf.fotobatch.repository.PhotoMetadataRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -59,6 +60,19 @@ public class FolderTagService {
                 updatedFiles);
 
         return new FolderTagUpdateResult(parent.toString(), normalizedTag, sameFolder.size(), updatedFiles);
+    }
+
+    @Transactional
+    public PhotoTagUpdateResult addTagToSingleItem(String filePath, String tag) {
+        String normalizedPath = normalizePath(filePath);
+        String normalizedTag = normalizeTag(tag);
+
+        PhotoMetadataEntity selected = photoMetadataRepository.findByFilePath(normalizedPath)
+                .orElseThrow(() -> new IllegalArgumentException("Photo not found: " + normalizedPath));
+
+        boolean updated = selected.addManualTag(normalizedTag);
+        log.info("Applied single-photo tag '{}' to '{}' updated={}", normalizedTag, selected.getFilePath(), updated);
+        return new PhotoTagUpdateResult(selected.getFilePath(), normalizedTag, updated);
     }
 
     private boolean belongsToParentFolder(String filePath, Path parent) {

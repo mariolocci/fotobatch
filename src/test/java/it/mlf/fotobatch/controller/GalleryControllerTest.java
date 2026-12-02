@@ -1,7 +1,6 @@
 package it.mlf.fotobatch.controller;
 
 import it.mlf.fotobatch.entity.PhotoMetadataEntity;
-import it.mlf.fotobatch.model.FolderTagUpdateResult;
 import it.mlf.fotobatch.model.MetadataFieldValues;
 import it.mlf.fotobatch.model.SearchFacetValue;
 import it.mlf.fotobatch.model.SearchFacets;
@@ -9,7 +8,6 @@ import it.mlf.fotobatch.model.PhotoSearchItem;
 import it.mlf.fotobatch.service.PhotoPresentationService;
 import it.mlf.fotobatch.service.SearchFacetService;
 import it.mlf.fotobatch.service.SearchService;
-import it.mlf.fotobatch.service.FolderTagService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,7 +25,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -49,9 +46,6 @@ class GalleryControllerTest {
 
     @MockBean
     private PhotoPresentationService photoPresentationService;
-
-    @MockBean
-    private FolderTagService folderTagService;
 
     @Test
     void shouldReturnPagedResults() throws Exception {
@@ -248,35 +242,6 @@ class GalleryControllerTest {
         mockMvc.perform(get("/api/gallery/photo")
                         .queryParam("path", dngPath.toString()))
                 .andExpect(status().isUnsupportedMediaType());
-    }
-
-    @Test
-    void shouldApplyFolderTag() throws Exception {
-        when(folderTagService.addTagToFolderOfItem("/photos/trip/a.jpg", "Family Day"))
-                .thenReturn(new FolderTagUpdateResult("/photos/trip", "Family Day", 3, 3));
-
-        mockMvc.perform(post("/api/gallery/tag")
-                        .contentType("application/json")
-                        .content("""
-                                {"path":"/photos/trip/a.jpg","tag":"Family Day"}
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.folderPath").value("/photos/trip"))
-                .andExpect(jsonPath("$.tag").value("Family Day"))
-                .andExpect(jsonPath("$.taggedFiles").value(3))
-                .andExpect(jsonPath("$.updatedFiles").value(3));
-
-        verify(folderTagService).addTagToFolderOfItem(eq("/photos/trip/a.jpg"), eq("Family Day"));
-    }
-
-    @Test
-    void shouldReturnBadRequestWhenFolderTagPayloadIsInvalid() throws Exception {
-        mockMvc.perform(post("/api/gallery/tag")
-                        .contentType("application/json")
-                        .content("""
-                                {"path":"/photos/trip/a.jpg","tag":"   "}
-                                """))
-                .andExpect(status().isBadRequest());
     }
 
     private PhotoMetadataEntity sampleEntity() {

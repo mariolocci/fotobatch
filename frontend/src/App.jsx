@@ -217,7 +217,24 @@ function App() {
     }));
   }
 
-  async function onAddTag(item) {
+  async function reloadFacets() {
+    try {
+      const response = await fetch("/api/gallery/facets");
+      if (!response.ok) {
+        return;
+      }
+      const data = await response.json();
+      setFacets({
+        monthYears: data.monthYears ?? [],
+        localities: data.localities ?? [],
+        manualTags: data.manualTags ?? []
+      });
+    } catch {
+      // Facets are best-effort.
+    }
+  }
+
+  async function applyTag(item, endpoint, buildMessage) {
     const rawTag = (tagInputs[item.filePath] || "").trim();
     if (!rawTag) {
       return;
@@ -227,7 +244,7 @@ function App() {
     setTaggingMessage("");
     setTaggingPath(item.filePath);
     try {
-      const response = await fetch("/api/gallery/tag", {
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
@@ -243,19 +260,32 @@ function App() {
       }
 
       const data = await response.json();
-      setTaggingMessage(
-        `Tag '${data.tag}' applicato alla cartella (${data.folderPath}). Foto coinvolte: ${data.taggedFiles}.`
-      );
+      setTaggingMessage(buildMessage(data));
       setTagInputs((current) => ({
         ...current,
         [item.filePath]: ""
       }));
+      await reloadFacets();
       setRefreshVersion((value) => value + 1);
     } catch (e) {
       setTaggingError(e.message || "Errore durante l'applicazione del tag");
     } finally {
       setTaggingPath("");
     }
+  }
+
+  async function onAddFolderTag(item) {
+    await applyTag(item, "/api/gallery/tag", (data) =>
+      `Tag '${data.tag}' applicato alla cartella (${data.folderPath}). Foto coinvolte: ${data.taggedFiles}.`
+    );
+  }
+
+  async function onAddSingleTag(item) {
+    await applyTag(item, "/api/gallery/tag/single", (data) =>
+      data.updated
+        ? `Tag '${data.tag}' applicato alla foto ${data.filePath}.`
+        : `Tag '${data.tag}' gia presente sulla foto ${data.filePath}.`
+    );
   }
 
   async function onStartIndexing() {
@@ -416,10 +446,17 @@ function App() {
                     />
                     <button
                       type="button"
-                      onClick={() => onAddTag(item)}
+                      onClick={() => onAddFolderTag(item)}
                       disabled={taggingPath === item.filePath || !(tagInputs[item.filePath] || "").trim()}
                     >
                       {taggingPath === item.filePath ? "Tag in corso..." : "Aggiungi tag cartella"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onAddSingleTag(item)}
+                      disabled={taggingPath === item.filePath || !(tagInputs[item.filePath] || "").trim()}
+                    >
+                      {taggingPath === item.filePath ? "Tag in corso..." : "Aggiungi tag foto"}
                     </button>
                   </div>
                   {Array.isArray(item.duplicatePaths) && item.duplicatePaths.length > 0 && (
