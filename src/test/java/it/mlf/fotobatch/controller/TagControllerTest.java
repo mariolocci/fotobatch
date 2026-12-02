@@ -4,6 +4,7 @@ import it.mlf.fotobatch.model.FolderTagUpdateResult;
 import it.mlf.fotobatch.model.PhotoTagUpdateResult;
 import it.mlf.fotobatch.model.TagExportItem;
 import it.mlf.fotobatch.model.TagExportPayload;
+import it.mlf.fotobatch.model.TagImportResult;
 import it.mlf.fotobatch.service.FolderTagService;
 import it.mlf.fotobatch.service.TagExportService;
 import org.junit.jupiter.api.Test;
@@ -129,6 +130,63 @@ class TagControllerTest {
     @Test
     void shouldRejectUnsupportedExportFormat() throws Exception {
         mockMvc.perform(get("/api/gallery/tag/export").queryParam("format", "xml"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void shouldImportTagsFromCsv() throws Exception {
+        TagExportPayload parsedPayload = new TagExportPayload(
+                "2026-12-02T10:00:00Z",
+                1,
+                2,
+                java.util.List.of(new TagExportItem("/photos/a.jpg", java.util.List.of("family day", "trip"))));
+        TagImportResult importResult = new TagImportResult(1, 2, 1, 1, 0);
+
+        when(tagExportService.parseCsv("filePath,tag\n\"/photos/a.jpg\",\"family day\"\n\"/photos/a.jpg\",\"trip\"\n"))
+                .thenReturn(parsedPayload);
+        when(tagExportService.importFromPayload(parsedPayload)).thenReturn(importResult);
+
+        mockMvc.perform(post("/api/gallery/tag/import")
+                        .queryParam("format", "csv")
+                        .contentType("text/csv")
+                        .content("filePath,tag\n\"/photos/a.jpg\",\"family day\"\n\"/photos/a.jpg\",\"trip\"\n"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.taggedPhotos").value(1))
+                .andExpect(jsonPath("$.processedAssignments").value(2));
+    }
+
+    @Test
+    void shouldImportTagsFromJson() throws Exception {
+        TagImportResult importResult = new TagImportResult(1, 1, 1, 0, 0);
+        when(tagExportService.importFromPayload(org.mockito.ArgumentMatchers.any(TagExportPayload.class)))
+                .thenReturn(importResult);
+
+        mockMvc.perform(post("/api/gallery/tag/import")
+                        .queryParam("format", "json")
+                        .contentType("application/json")
+                        .content("""
+                                {"exportedAt":"2026-12-02T10:00:00Z","taggedPhotos":1,"tagAssignments":1,
+                                "items":[{"filePath":"/photos/a.jpg","tags":["family day"]}]}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.updatedAssignments").value(1));
+    }
+
+    @Test
+    void shouldRejectEmptyImportPayload() throws Exception {
+        mockMvc.perform(post("/api/gallery/tag/import")
+                        .queryParam("format", "csv")
+                        .contentType("text/csv")
+                        .content("   "))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void shouldRejectUnsupportedImportFormat() throws Exception {
+        mockMvc.perform(post("/api/gallery/tag/import")
+                        .queryParam("format", "xml")
+                        .contentType("text/plain")
+                        .content("x"))
                 .andExpect(status().isBadRequest());
     }
 }

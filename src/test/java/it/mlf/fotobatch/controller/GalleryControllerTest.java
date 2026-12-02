@@ -2,9 +2,11 @@ package it.mlf.fotobatch.controller;
 
 import it.mlf.fotobatch.entity.PhotoMetadataEntity;
 import it.mlf.fotobatch.model.MetadataFieldValues;
+import it.mlf.fotobatch.model.PhotoDeleteResult;
 import it.mlf.fotobatch.model.SearchFacetValue;
 import it.mlf.fotobatch.model.SearchFacets;
 import it.mlf.fotobatch.model.PhotoSearchItem;
+import it.mlf.fotobatch.service.PhotoDeleteService;
 import it.mlf.fotobatch.service.PhotoPresentationService;
 import it.mlf.fotobatch.service.SearchFacetService;
 import it.mlf.fotobatch.service.SearchService;
@@ -25,6 +27,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -46,6 +49,9 @@ class GalleryControllerTest {
 
     @MockBean
     private PhotoPresentationService photoPresentationService;
+
+    @MockBean
+    private PhotoDeleteService photoDeleteService;
 
     @Test
     void shouldReturnPagedResults() throws Exception {
@@ -242,6 +248,26 @@ class GalleryControllerTest {
         mockMvc.perform(get("/api/gallery/photo")
                         .queryParam("path", dngPath.toString()))
                 .andExpect(status().isUnsupportedMediaType());
+    }
+
+    @Test
+    void shouldDeletePhotoAndCompanionFormats() throws Exception {
+        when(photoDeleteService.deletePhotoAndCompanions("/photos/events/shot01.jpg"))
+                .thenReturn(new PhotoDeleteResult(
+                        "/photos/events/shot01.jpg",
+                        2,
+                        2,
+                        List.of("/photos/events/shot01.jpg", "/photos/events/shot01.dng")));
+
+        mockMvc.perform(delete("/api/gallery/photo")
+                        .queryParam("path", "/photos/events/shot01.jpg"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requestedPath").value("/photos/events/shot01.jpg"))
+                .andExpect(jsonPath("$.deletedFiles").value(2))
+                .andExpect(jsonPath("$.deletedMetadataEntries").value(2))
+                .andExpect(jsonPath("$.deletedPaths[1]").value("/photos/events/shot01.dng"));
+
+        verify(photoDeleteService).deletePhotoAndCompanions(eq("/photos/events/shot01.jpg"));
     }
 
     private PhotoMetadataEntity sampleEntity() {

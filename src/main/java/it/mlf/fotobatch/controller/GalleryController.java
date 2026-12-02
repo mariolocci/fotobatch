@@ -4,9 +4,11 @@ import it.mlf.fotobatch.entity.PhotoMetadataEntity;
 import it.mlf.fotobatch.model.FolderTagRequest;
 import it.mlf.fotobatch.model.FolderTagUpdateResult;
 import it.mlf.fotobatch.model.SearchFacets;
+import it.mlf.fotobatch.model.PhotoDeleteResult;
 import it.mlf.fotobatch.model.PhotoSearchItem;
 import it.mlf.fotobatch.model.PhotoSearchPage;
 import it.mlf.fotobatch.service.FolderTagService;
+import it.mlf.fotobatch.service.PhotoDeleteService;
 import it.mlf.fotobatch.service.PhotoPresentationService;
 import it.mlf.fotobatch.service.SearchFacetService;
 import it.mlf.fotobatch.service.SearchService;
@@ -24,6 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -59,6 +62,7 @@ public class GalleryController {
     private final SearchService searchService;
     private final SearchFacetService searchFacetService;
     private final PhotoPresentationService photoPresentationService;
+    private final PhotoDeleteService photoDeleteService;
  
 
     @GetMapping("/facets")
@@ -178,6 +182,12 @@ public class GalleryController {
         }
 
         return fileResponse(file);
+    }
+
+    @DeleteMapping("/photo")
+    public PhotoDeleteResult deletePhoto(@RequestParam("path") @NotBlank String path) {
+        log.info("DELETE /api/gallery/photo path={}", path);
+        return photoDeleteService.deletePhotoAndCompanions(path);
     }
 
     

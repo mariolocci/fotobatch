@@ -3,6 +3,7 @@ package it.mlf.fotobatch.service;
 import it.mlf.fotobatch.entity.PhotoMetadataEntity;
 import it.mlf.fotobatch.model.MetadataFieldValues;
 import it.mlf.fotobatch.model.TagExportPayload;
+import it.mlf.fotobatch.model.TagImportResult;
 import it.mlf.fotobatch.repository.PhotoMetadataRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +60,55 @@ class TagExportServiceTest {
         assertTrue(csv.contains("\"/photos/events/one.jpg\",\"family day\""));
         assertTrue(csv.contains("\"/photos/events/one.jpg\",\"birthday\""));
         assertTrue(csv.contains("\"/photos/events/two.jpg\",\"family day\""));
+    }
+
+    @Test
+    void shouldParseCsvAndImportTags() {
+        photoMetadataRepository.save(entity("/photos/events/one.jpg"));
+        photoMetadataRepository.save(entity("/photos/events/two.jpg"));
+
+        String csv = """
+                filePath,tag
+                \"/photos/events/one.jpg\",\"Family Day\"
+                \"/photos/events/one.jpg\",\"Birthday\"
+                \"/photos/events/missing.jpg\",\"Trip\"
+                """;
+
+        TagExportPayload payload = tagExportService.parseCsv(csv);
+        TagImportResult result = tagExportService.importFromPayload(payload);
+
+        assertEquals(2, payload.taggedPhotos());
+        assertEquals(3, payload.tagAssignments());
+
+        assertEquals(1, result.taggedPhotos());
+        assertEquals(3, result.processedAssignments());
+        assertEquals(2, result.updatedAssignments());
+        assertEquals(1, result.skippedAssignments());
+        assertEquals(1, result.missingPhotos());
+
+        PhotoMetadataEntity one = photoMetadataRepository.findByFilePath("/photos/events/one.jpg").orElseThrow();
+        assertTrue(one.getManualTagList().contains("family day"));
+        assertTrue(one.getManualTagList().contains("birthday"));
+    }
+
+    @Test
+    void shouldSkipExistingAssignmentsDuringImport() {
+        photoMetadataRepository.save(entity("/photos/events/one.jpg"));
+        folderTagService.addTagToSingleItem("/photos/events/one.jpg", "Family Day");
+
+        TagExportPayload payload = new TagExportPayload(
+                "2026-12-02T10:00:00Z",
+                1,
+                2,
+                java.util.List.of(new it.mlf.fotobatch.model.TagExportItem(
+                        "/photos/events/one.jpg",
+                        java.util.List.of("family day", "trip")))
+        );
+
+        TagImportResult result = tagExportService.importFromPayload(payload);
+        assertEquals(2, result.processedAssignments());
+        assertEquals(1, result.updatedAssignments());
+        assertEquals(1, result.skippedAssignments());
     }
 
     private PhotoMetadataEntity entity(String filePath) {

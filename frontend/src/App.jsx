@@ -22,6 +22,11 @@ function App() {
   const [exportLoading, setExportLoading] = useState(false);
   const [exportError, setExportError] = useState("");
   const [exportData, setExportData] = useState(null);
+  const [importFile, setImportFile] = useState(null);
+  const [importFormat, setImportFormat] = useState("csv");
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState("");
+  const [importResult, setImportResult] = useState(null);
   const [facets, setFacets] = useState({ monthYears: [], localities: [], manualTags: [] });
   const [selectedMonthYear, setSelectedMonthYear] = useState("");
   const [selectedLocality, setSelectedLocality] = useState("");
@@ -31,6 +36,9 @@ function App() {
   const [taggingPath, setTaggingPath] = useState("");
   const [taggingError, setTaggingError] = useState("");
   const [taggingMessage, setTaggingMessage] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteMessage, setDeleteMessage] = useState("");
+  const [deletingPath, setDeletingPath] = useState("");
   const [refreshVersion, setRefreshVersion] = useState(0);
 
   const canSearch = useMemo(() => input.trim().length > 0, [input]);
@@ -299,6 +307,47 @@ function App() {
     );
   }
 
+  async function onDeleteItem(item) {
+    const confirmed = window.confirm(
+      "Confermi eliminazione della foto selezionata? Se esistono versioni DNG/JPEG con lo stesso nome nella stessa cartella, verranno eliminate anche quelle."
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    setDeleteError("");
+    setDeleteMessage("");
+    setDeletingPath(item.filePath);
+    try {
+      const response = await fetch(`/api/gallery/photo?path=${encodeURIComponent(item.filePath)}`, {
+        method: "DELETE"
+      });
+      if (!response.ok) {
+        throw new Error(`Eliminazione fallita (${response.status})`);
+      }
+
+      const data = await response.json();
+      setDeleteMessage(`Eliminate ${data.deletedFiles ?? 0} foto (${data.deletedMetadataEntries ?? 0} record indice).`);
+
+      if (selectedItem?.filePath === item.filePath) {
+        setSelectedItem(null);
+      }
+
+      setTagInputs((current) => {
+        const next = { ...current };
+        delete next[item.filePath];
+        return next;
+      });
+
+      await reloadFacets();
+      setRefreshVersion((value) => value + 1);
+    } catch (e) {
+      setDeleteError(e.message || "Errore durante l'eliminazione della foto");
+    } finally {
+      setDeletingPath("");
+    }
+  }
+
   async function onStartIndexing() {
     setIndexing(true);
     setIndexingError("");
@@ -368,6 +417,56 @@ function App() {
     }
   }
 
+  function onImportFileChange(event) {
+    const file = event.target.files?.[0] || null;
+    setImportFile(file);
+    setImportError("");
+    if (!file) {
+      return;
+    }
+    const lowerName = file.name.toLowerCase();
+    if (lowerName.endsWith(".json")) {
+      setImportFormat("json");
+    } else if (lowerName.endsWith(".csv")) {
+      setImportFormat("csv");
+    }
+  }
+
+  async function onImportTags() {
+    if (!importFile) {
+      setImportError("Seleziona un file CSV o JSON da importare");
+      return;
+    }
+
+    setImporting(true);
+    setImportError("");
+    setImportResult(null);
+    try {
+      const body = await importFile.text();
+      const contentType = importFormat === "json" ? "application/json" : "text/csv";
+      const response = await fetch(`/api/gallery/tag/import?format=${encodeURIComponent(importFormat)}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": contentType
+        },
+        body
+      });
+      if (!response.ok) {
+        throw new Error(`Import fallito (${response.status})`);
+      }
+
+      const data = await response.json();
+      setImportResult(data);
+      await reloadFacets();
+      await loadTagExportPreview();
+      setRefreshVersion((value) => value + 1);
+    } catch (e) {
+      setImportError(e.message || "Errore durante l'import dei tag");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   function formatShotDate(raw) {
     if (!raw) {
       return "N/D";
@@ -418,7 +517,7 @@ function App() {
           className={activePage === TAG_EXPORT_PAGE ? "tab active" : "tab"}
           onClick={() => setActivePage(TAG_EXPORT_PAGE)}
         >
-          Export tag
+          Gestione tag
         </button>
       </nav>
 
@@ -463,6 +562,8 @@ function App() {
           {!loading && !error && items.length === 0 && <p className="hint">Nessun risultato</p>}
           {taggingError && <p className="error">{taggingError}</p>}
           {taggingMessage && <p className="hint">{taggingMessage}</p>}
+          {deleteError && <p className="error">{deleteError}</p>}
+          {deleteMessage && <p className="hint">{deleteMessage}</p>}
 
           <ul>
             {items.map((item) => (
@@ -516,6 +617,14 @@ function App() {
                       disabled={taggingPath === item.filePath || !(tagInputs[item.filePath] || "").trim()}
                     >
                       {taggingPath === item.filePath ? "Tag in corso..." : "Aggiungi tag foto"}
+                    </button>
+                    <button
+                      type="button"
+                      className="danger-button"
+                      onClick={() => onDeleteItem(item)}
+                      disabled={deletingPath === item.filePath}
+                    >
+                      {deletingPath === item.filePath ? "Eliminazione..." : "Elimina foto"}
                     </button>
                   </div>
                   {Array.isArray(item.duplicatePaths) && item.duplicatePaths.length > 0 && (
@@ -645,8 +754,33 @@ function App() {
 
       {activePage === TAG_EXPORT_PAGE && (
         <section className="indexing-panel">
-          <h2>Export Tag</h2>
-          <p>Esporta i tag manuali associati alle foto in CSV o JSON.</p>
+          <h2>Gestione tag</h2>
+          <p>Importa o esporta i tag manuali associati alle foto in CSV o JSON.</p>
+
+          <h3>Import tag</h3>
+          <div className="search-actions">
+            <input className="file-input-inline" type="file" accept=".csv,.json,text/csv,application/json" onChange={onImportFileChange} />
+            <select value={importFormat} onChange={(event) => setImportFormat(event.target.value)}>
+              <option value="csv">CSV</option>
+              <option value="json">JSON</option>
+            </select>
+            <button type="button" onClick={onImportTags} disabled={importing || !importFile}>
+              {importing ? "Import in corso..." : "Importa tag"}
+            </button>
+          </div>
+
+          {importError && <p className="error">{importError}</p>}
+          {importResult && (
+            <div className="indexing-result">
+              <p><strong>Foto trovate:</strong> {importResult.taggedPhotos ?? 0}</p>
+              <p><strong>Assegnazioni processate:</strong> {importResult.processedAssignments ?? 0}</p>
+              <p><strong>Assegnazioni aggiornate:</strong> {importResult.updatedAssignments ?? 0}</p>
+              <p><strong>Assegnazioni saltate:</strong> {importResult.skippedAssignments ?? 0}</p>
+              <p><strong>Foto mancanti:</strong> {importResult.missingPhotos ?? 0}</p>
+            </div>
+          )}
+
+          <h3>Export tag</h3>
           <div className="search-actions">
             <button type="button" onClick={loadTagExportPreview} disabled={exportLoading}>
               {exportLoading ? "Aggiornamento..." : "Aggiorna elenco"}
