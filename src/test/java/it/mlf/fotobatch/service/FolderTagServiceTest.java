@@ -1,8 +1,10 @@
 package it.mlf.fotobatch.service;
 
 import it.mlf.fotobatch.entity.PhotoMetadataEntity;
+import it.mlf.fotobatch.model.FolderTagRenameResult;
 import it.mlf.fotobatch.model.FolderTagUpdateResult;
 import it.mlf.fotobatch.model.MetadataFieldValues;
+import it.mlf.fotobatch.model.PhotoTagRenameResult;
 import it.mlf.fotobatch.model.PhotoTagUpdateResult;
 import it.mlf.fotobatch.repository.PhotoMetadataRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -108,6 +110,72 @@ class FolderTagServiceTest {
         assertEquals("/photos/events/one.jpg", secondRun.filePath());
         assertEquals("family day", secondRun.tag());
         assertTrue(!secondRun.updated());
+    }
+
+    @Test
+    void shouldRemoveTagFromFolder() {
+        photoMetadataRepository.save(entity("/photos/events/one.jpg"));
+        photoMetadataRepository.save(entity("/photos/events/two.jpg"));
+        photoMetadataRepository.save(entity("/photos/other/three.jpg"));
+
+        folderTagService.addTagToFolderOfItem("/photos/events/one.jpg", "Family Day");
+        folderTagService.addTagToSingleItem("/photos/other/three.jpg", "Family Day");
+
+        FolderTagUpdateResult result = folderTagService.removeTagFromFolderOfItem("/photos/events/one.jpg", "family day");
+
+        assertEquals("/photos/events", result.folderPath());
+        assertEquals(2, result.updatedFiles());
+        assertTrue(photoMetadataRepository.findByFilePath("/photos/events/one.jpg").orElseThrow().getManualTagList().isEmpty());
+        assertTrue(photoMetadataRepository.findByFilePath("/photos/events/two.jpg").orElseThrow().getManualTagList().isEmpty());
+        assertTrue(photoMetadataRepository.findByFilePath("/photos/other/three.jpg").orElseThrow().getManualTagList().contains("family day"));
+    }
+
+    @Test
+    void shouldRemoveTagFromSinglePhotoOnly() {
+        photoMetadataRepository.save(entity("/photos/events/one.jpg"));
+        photoMetadataRepository.save(entity("/photos/events/two.jpg"));
+
+        folderTagService.addTagToFolderOfItem("/photos/events/one.jpg", "Family Day");
+        PhotoTagUpdateResult result = folderTagService.removeTagFromSingleItem("/photos/events/one.jpg", "Family Day");
+
+        assertEquals("/photos/events/one.jpg", result.filePath());
+        assertTrue(result.updated());
+        assertTrue(photoMetadataRepository.findByFilePath("/photos/events/one.jpg").orElseThrow().getManualTagList().isEmpty());
+        assertTrue(photoMetadataRepository.findByFilePath("/photos/events/two.jpg").orElseThrow().getManualTagList().contains("family day"));
+    }
+
+    @Test
+    void shouldRenameTagInFolder() {
+        photoMetadataRepository.save(entity("/photos/events/one.jpg"));
+        photoMetadataRepository.save(entity("/photos/events/two.jpg"));
+        photoMetadataRepository.save(entity("/photos/other/three.jpg"));
+
+        folderTagService.addTagToFolderOfItem("/photos/events/one.jpg", "Family Day");
+        folderTagService.addTagToSingleItem("/photos/other/three.jpg", "Family Day");
+
+        FolderTagRenameResult result = folderTagService.renameTagInFolderOfItem("/photos/events/one.jpg", "Family Day", "Birthday");
+
+        assertEquals("/photos/events", result.folderPath());
+        assertEquals("Family Day", result.oldTag());
+        assertEquals("Birthday", result.newTag());
+        assertEquals(2, result.updatedFiles());
+        assertTrue(photoMetadataRepository.findByFilePath("/photos/events/one.jpg").orElseThrow().getManualTagList().contains("birthday"));
+        assertTrue(photoMetadataRepository.findByFilePath("/photos/events/one.jpg").orElseThrow().getManualTagList().stream().noneMatch("family day"::equals));
+        assertTrue(photoMetadataRepository.findByFilePath("/photos/other/three.jpg").orElseThrow().getManualTagList().contains("family day"));
+    }
+
+    @Test
+    void shouldRenameTagInSinglePhotoOnly() {
+        photoMetadataRepository.save(entity("/photos/events/one.jpg"));
+        photoMetadataRepository.save(entity("/photos/events/two.jpg"));
+
+        folderTagService.addTagToFolderOfItem("/photos/events/one.jpg", "Family Day");
+        PhotoTagRenameResult result = folderTagService.renameTagInSingleItem("/photos/events/one.jpg", "Family Day", "Birthday");
+
+        assertEquals("/photos/events/one.jpg", result.filePath());
+        assertTrue(result.updated());
+        assertTrue(photoMetadataRepository.findByFilePath("/photos/events/one.jpg").orElseThrow().getManualTagList().contains("birthday"));
+        assertTrue(photoMetadataRepository.findByFilePath("/photos/events/two.jpg").orElseThrow().getManualTagList().contains("family day"));
     }
 
     private PhotoMetadataEntity entity(String filePath) {

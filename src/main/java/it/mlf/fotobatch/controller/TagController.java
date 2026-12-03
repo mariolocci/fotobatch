@@ -2,11 +2,14 @@ package it.mlf.fotobatch.controller;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import it.mlf.fotobatch.model.FolderTagRenameResult;
 import it.mlf.fotobatch.model.FolderTagRequest;
 import it.mlf.fotobatch.model.FolderTagUpdateResult;
+import it.mlf.fotobatch.model.PhotoTagRenameResult;
 import it.mlf.fotobatch.model.PhotoTagUpdateResult;
 import it.mlf.fotobatch.model.TagExportPayload;
 import it.mlf.fotobatch.model.TagImportResult;
+import it.mlf.fotobatch.model.TagRenameRequest;
 import it.mlf.fotobatch.service.FolderTagService;
 import it.mlf.fotobatch.service.TagExportService;
 import jakarta.validation.Valid;
@@ -59,6 +62,46 @@ public class TagController {
         log.info("POST /api/gallery/tag/single path={} tag={}", request.path(), request.tag());
         try {
             return folderTagService.addTagToSingleItem(request.path(), request.tag());
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+    }
+
+    @PostMapping("/tag/remove")
+    public FolderTagUpdateResult removeTagFromFolder(@RequestBody @Valid FolderTagRequest request) {
+        log.info("POST /api/gallery/tag/remove path={} tag={}", request.path(), request.tag());
+        try {
+            return folderTagService.removeTagFromFolderOfItem(request.path(), request.tag());
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+    }
+
+    @PostMapping("/tag/single/remove")
+    public PhotoTagUpdateResult removeTagFromSinglePhoto(@RequestBody @Valid FolderTagRequest request) {
+        log.info("POST /api/gallery/tag/single/remove path={} tag={}", request.path(), request.tag());
+        try {
+            return folderTagService.removeTagFromSingleItem(request.path(), request.tag());
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+    }
+
+    @PostMapping("/tag/update")
+    public FolderTagRenameResult renameTagInFolder(@RequestBody @Valid TagRenameRequest request) {
+        log.info("POST /api/gallery/tag/update path={} tag={} newTag={}", request.path(), request.tag(), request.newTag());
+        try {
+            return folderTagService.renameTagInFolderOfItem(request.path(), request.tag(), request.newTag());
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        }
+    }
+
+    @PostMapping("/tag/single/update")
+    public PhotoTagRenameResult renameTagInSinglePhoto(@RequestBody @Valid TagRenameRequest request) {
+        log.info("POST /api/gallery/tag/single/update path={} tag={} newTag={}", request.path(), request.tag(), request.newTag());
+        try {
+            return folderTagService.renameTagInSingleItem(request.path(), request.tag(), request.newTag());
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
         }

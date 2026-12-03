@@ -184,6 +184,18 @@ public class GalleryController {
         return fileResponse(file);
     }
 
+    @GetMapping("/photo/original")
+    public ResponseEntity<byte[]> downloadOriginalPhoto(@RequestParam("path") @NotBlank String path) throws IOException {
+        log.info("GET /api/gallery/photo/original path={}", path);
+        Path file = Path.of(path);
+        if (!Files.isRegularFile(file)) {
+            log.warn("Original photo source not found: {}", path);
+            return ResponseEntity.notFound().build();
+        }
+
+        return originalFileResponse(file);
+    }
+
     @DeleteMapping("/photo")
     public PhotoDeleteResult deletePhoto(@RequestParam("path") @NotBlank String path) {
         log.info("DELETE /api/gallery/photo path={}", path);
@@ -239,6 +251,21 @@ public class GalleryController {
                 .contentType(mediaType)
                 .header(HttpHeaders.CACHE_CONTROL, CacheControl.maxAge(Duration.ofMinutes(15)).cachePublic().getHeaderValue())
                 .body(bytes);
+    }
+
+    private ResponseEntity<byte[]> originalFileResponse(Path file) throws IOException {
+        byte[] bytes = Files.readAllBytes(file);
+        MediaType mediaType = detectMediaType(file);
+        String fileName = file.getFileName() != null ? file.getFileName().toString() : "photo";
+
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + sanitizeFileName(fileName) + "\"")
+                .body(bytes);
+    }
+
+    private String sanitizeFileName(String fileName) {
+        return fileName.replace("\"", "").replace("\r", "").replace("\n", "");
     }
 
     private BufferedImage readDngUsingDcrawEmu(Path dngFile) throws IOException {

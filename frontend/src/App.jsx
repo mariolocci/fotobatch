@@ -39,6 +39,7 @@ function App() {
   const [deleteError, setDeleteError] = useState("");
   const [deleteMessage, setDeleteMessage] = useState("");
   const [deletingPath, setDeletingPath] = useState("");
+  const [downloadingPath, setDownloadingPath] = useState("");
   const [refreshVersion, setRefreshVersion] = useState(0);
 
   const canSearch = useMemo(() => input.trim().length > 0, [input]);
@@ -307,6 +308,97 @@ function App() {
     );
   }
 
+  async function mutateTag(item, endpoint, payload, buildMessage) {
+    setTaggingError("");
+    setTaggingMessage("");
+    setTaggingPath(item.filePath);
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        throw new Error(`Operazione tag fallita (${response.status})`);
+      }
+
+      const data = await response.json();
+      setTaggingMessage(buildMessage(data));
+      await reloadFacets();
+      setRefreshVersion((value) => value + 1);
+    } catch (e) {
+      setTaggingError(e.message || "Errore durante l'operazione sul tag");
+    } finally {
+      setTaggingPath("");
+    }
+  }
+
+  async function onRemoveSingleTag(item, tag) {
+    const confirmed = window.confirm(`Rimuovere il tag '${tag}' solo da questa foto?`);
+    if (!confirmed) {
+      return;
+    }
+
+    await mutateTag(
+      item,
+      "/api/gallery/tag/single/remove",
+      { path: item.filePath, tag },
+      (data) =>
+        data.updated
+          ? `Tag '${data.tag}' rimosso dalla foto ${data.filePath}.`
+          : `Tag '${data.tag}' non presente sulla foto ${data.filePath}.`
+    );
+  }
+
+  async function onRemoveFolderTag(item, tag) {
+    const confirmed = window.confirm(`Rimuovere il tag '${tag}' da tutta la cartella della foto selezionata?`);
+    if (!confirmed) {
+      return;
+    }
+
+    await mutateTag(
+      item,
+      "/api/gallery/tag/remove",
+      { path: item.filePath, tag },
+      (data) => `Tag '${data.tag}' rimosso in ${data.updatedFiles} foto della cartella ${data.folderPath}.`
+    );
+  }
+
+  async function onRenameSingleTag(item, tag) {
+    const newTag = window.prompt(`Nuovo nome tag per la foto (tag corrente: '${tag}')`, tag);
+    if (!newTag || !newTag.trim()) {
+      return;
+    }
+
+    await mutateTag(
+      item,
+      "/api/gallery/tag/single/update",
+      { path: item.filePath, tag, newTag: newTag.trim() },
+      (data) =>
+        data.updated
+          ? `Tag '${data.oldTag}' rinominato in '${data.newTag}' sulla foto ${data.filePath}.`
+          : `Tag '${data.oldTag}' non modificato sulla foto ${data.filePath}.`
+    );
+  }
+
+  async function onRenameFolderTag(item, tag) {
+    const newTag = window.prompt(`Nuovo nome tag per tutta la cartella (tag corrente: '${tag}')`, tag);
+    if (!newTag || !newTag.trim()) {
+      return;
+    }
+
+    await mutateTag(
+      item,
+      "/api/gallery/tag/update",
+      { path: item.filePath, tag, newTag: newTag.trim() },
+      (data) =>
+        `Tag '${data.oldTag}' rinominato in '${data.newTag}' in ${data.updatedFiles} foto della cartella ${data.folderPath}.`
+    );
+  }
+
   async function onDeleteItem(item) {
     const confirmed = window.confirm(
       "Confermi eliminazione della foto selezionata? Se esistono versioni DNG/JPEG con lo stesso nome nella stessa cartella, verranno eliminate anche quelle."
@@ -345,6 +437,33 @@ function App() {
       setDeleteError(e.message || "Errore durante l'eliminazione della foto");
     } finally {
       setDeletingPath("");
+    }
+  }
+
+  async function onDownloadItem(item) {
+    setError("");
+    setDownloadingPath(item.filePath);
+    try {
+      const response = await fetch(buildOriginalDownloadApiUrl(item.filePath));
+      if (!response.ok) {
+        throw new Error(`Download fallito (${response.status})`);
+      }
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const contentDisposition = response.headers.get("content-disposition") || "";
+      const filenameMatch = contentDisposition.match(/filename="?([^";]+)"?/i);
+      link.href = url;
+      link.download = filenameMatch?.[1] || item.filePath.split("/").pop() || "photo";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e.message || "Errore durante il download della foto");
+    } finally {
+      setDownloadingPath("");
     }
   }
 
@@ -491,6 +610,10 @@ function App() {
     return `/api/gallery/photo?path=${encodeURIComponent(filePath)}`;
   }
 
+  function buildOriginalDownloadApiUrl(filePath) {
+    return `/api/gallery/photo/original?path=${encodeURIComponent(filePath)}`;
+  }
+
   function buildThumbnailApiUrl(filePath) {
     return `/api/gallery/thumbnail?path=${encodeURIComponent(filePath)}`;
   }
@@ -595,38 +718,108 @@ function App() {
                   </div>
                   <p className="path">{item.filePath}</p>
                   {Array.isArray(item.tags) && item.tags.length > 0 && (
-                    <p><strong>Tag:</strong> {item.tags.join(", ")}</p>
+                    <section className="tag-section">
+                      <p><strong>Tag:</strong> {item.tags.join(", ")}</p>
+                      <div className="tag-actions-inline">
+                        {item.tags.flatMap((tag, index) => {
+                          const disabled = taggingPath === item.filePath;
+                          const tagLabel = <span className="tag-name">{tag}</span>;
+                          return [
+                            <a
+                              key={`${item.filePath}-${tag}-folder-remove`}
+                              href="#"
+                              className={disabled ? "tag-link disabled" : "tag-link"}
+                              aria-disabled={disabled}
+                              onClick={(event) => {
+                                event.preventDefault();
+                                if (disabled) {
+                                  return;
+                                }
+                                void onRemoveFolderTag(item, tag);
+                              }}
+                            >
+                              rimuovi {tagLabel} cartella
+                            </a>,
+                            <a
+                              key={`${item.filePath}-${tag}-single-rename`}
+                              href="#"
+                              className={disabled ? "tag-link disabled" : "tag-link"}
+                              aria-disabled={disabled}
+                              onClick={(event) => {
+                                event.preventDefault();
+                                if (disabled) {
+                                  return;
+                                }
+                                void onRenameSingleTag(item, tag);
+                              }}
+                            >
+                              modifica {tagLabel} foto
+                            </a>,
+                            <a
+                              key={`${item.filePath}-${tag}-folder-rename`}
+                              href="#"
+                              className={disabled ? "tag-link disabled" : "tag-link"}
+                              aria-disabled={disabled}
+                              onClick={(event) => {
+                                event.preventDefault();
+                                if (disabled) {
+                                  return;
+                                }
+                                void onRenameFolderTag(item, tag);
+                              }}
+                            >
+                              modifica {tagLabel} cartella
+                            </a>,
+                            index < item.tags.length - 1 ? <span key={`${item.filePath}-${tag}-sep`} className="tag-pipe">|</span> : null
+                          ];
+                        })}
+                      </div>
+                    </section>
                   )}
-                  <div className="search-actions">
+                  <section className="tag-add-section">
                     <input
+                      className="tag-input"
                       value={tagInputs[item.filePath] || ""}
                       onChange={(event) => onTagInputChange(item.filePath, event.target.value)}
                       placeholder="Aggiungi tag (es. compleanno giacomo)"
                       aria-label={`tag-${item.filePath}`}
                     />
-                    <button
-                      type="button"
-                      onClick={() => onAddFolderTag(item)}
-                      disabled={taggingPath === item.filePath || !(tagInputs[item.filePath] || "").trim()}
-                    >
-                      {taggingPath === item.filePath ? "Tag in corso..." : "Aggiungi tag cartella"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onAddSingleTag(item)}
-                      disabled={taggingPath === item.filePath || !(tagInputs[item.filePath] || "").trim()}
-                    >
-                      {taggingPath === item.filePath ? "Tag in corso..." : "Aggiungi tag foto"}
-                    </button>
-                    <button
-                      type="button"
-                      className="danger-button"
-                      onClick={() => onDeleteItem(item)}
-                      disabled={deletingPath === item.filePath}
-                    >
-                      {deletingPath === item.filePath ? "Eliminazione..." : "Elimina foto"}
-                    </button>
-                  </div>
+                    <div className="search-actions">
+                      <button
+                        type="button"
+                        onClick={() => onAddFolderTag(item)}
+                        disabled={taggingPath === item.filePath || !(tagInputs[item.filePath] || "").trim()}
+                      >
+                        {taggingPath === item.filePath ? "Tag in corso..." : "Aggiungi tag cartella"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onAddSingleTag(item)}
+                        disabled={taggingPath === item.filePath || !(tagInputs[item.filePath] || "").trim()}
+                      >
+                        {taggingPath === item.filePath ? "Tag in corso..." : "Aggiungi tag foto"}
+                      </button>
+                    </div>
+                  </section>
+                  <section className="file-actions-section">
+                    <div className="search-actions">
+                      <button
+                        type="button"
+                        className="danger-button"
+                        onClick={() => onDeleteItem(item)}
+                        disabled={deletingPath === item.filePath}
+                      >
+                        {deletingPath === item.filePath ? "Eliminazione..." : "Elimina foto"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDownloadItem(item)}
+                        disabled={downloadingPath === item.filePath}
+                      >
+                        {downloadingPath === item.filePath ? "Download..." : "Scarica file"}
+                      </button>
+                    </div>
+                  </section>
                   {Array.isArray(item.duplicatePaths) && item.duplicatePaths.length > 0 && (
                     <details>
                       <summary>Duplicati ({item.duplicatePaths.length})</summary>

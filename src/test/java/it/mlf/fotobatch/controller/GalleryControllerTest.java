@@ -28,7 +28,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -211,6 +213,20 @@ class GalleryControllerTest {
                         .queryParam("path", imagePath.toString()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType("image/jpeg"));
+    }
+
+    @Test
+    void shouldDownloadExactOriginalFile() throws Exception {
+        Path dngPath = tempDir.resolve("sample-original.dng");
+        byte[] expected = new byte[]{10, 20, 30, 40, 50};
+        Files.write(dngPath, expected);
+
+        mockMvc.perform(get("/api/gallery/photo/original")
+                        .queryParam("path", dngPath.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(expected))
+                .andExpect(header().string("Content-Disposition", containsString("attachment;")))
+                .andExpect(header().string("Content-Disposition", containsString("sample-original.dng")));
     }
 
     @Test

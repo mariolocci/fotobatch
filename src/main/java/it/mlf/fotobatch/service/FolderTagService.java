@@ -1,7 +1,9 @@
 package it.mlf.fotobatch.service;
 
 import it.mlf.fotobatch.entity.PhotoMetadataEntity;
+import it.mlf.fotobatch.model.FolderTagRenameResult;
 import it.mlf.fotobatch.model.FolderTagUpdateResult;
+import it.mlf.fotobatch.model.PhotoTagRenameResult;
 import it.mlf.fotobatch.model.PhotoTagUpdateResult;
 import it.mlf.fotobatch.repository.PhotoMetadataRepository;
 import lombok.RequiredArgsConstructor;
@@ -22,8 +24,122 @@ public class FolderTagService {
 
     @Transactional
     public FolderTagUpdateResult addTagToFolderOfItem(String filePath, String tag) {
+        String normalizedTag = normalizeTag(tag);
+        FolderSelection selection = resolveFolderSelection(filePath);
+
+        int updatedFiles = 0;
+        for (PhotoMetadataEntity entity : selection.sameFolder()) {
+            if (entity.addManualTag(normalizedTag)) {
+                updatedFiles++;
+            }
+        }
+
+        log.info("Applied tag '{}' to folder '{}' taggedFiles={} updatedFiles={}",
+                normalizedTag,
+                selection.parent(),
+                selection.sameFolder().size(),
+                updatedFiles);
+
+        return new FolderTagUpdateResult(selection.parent().toString(), normalizedTag, selection.sameFolder().size(), updatedFiles);
+    }
+
+    @Transactional
+    public FolderTagUpdateResult removeTagFromFolderOfItem(String filePath, String tag) {
+        String normalizedTag = normalizeTag(tag);
+        FolderSelection selection = resolveFolderSelection(filePath);
+
+        int updatedFiles = 0;
+        for (PhotoMetadataEntity entity : selection.sameFolder()) {
+            if (entity.removeManualTag(normalizedTag)) {
+                updatedFiles++;
+            }
+        }
+
+        log.info("Removed tag '{}' from folder '{}' taggedFiles={} updatedFiles={}",
+                normalizedTag,
+                selection.parent(),
+                selection.sameFolder().size(),
+                updatedFiles);
+
+        return new FolderTagUpdateResult(selection.parent().toString(), normalizedTag, selection.sameFolder().size(), updatedFiles);
+    }
+
+    @Transactional
+    public FolderTagRenameResult renameTagInFolderOfItem(String filePath, String oldTag, String newTag) {
+        String normalizedOldTag = normalizeTag(oldTag);
+        String normalizedNewTag = normalizeTag(newTag);
+        FolderSelection selection = resolveFolderSelection(filePath);
+
+        int updatedFiles = 0;
+        for (PhotoMetadataEntity entity : selection.sameFolder()) {
+            if (entity.renameManualTag(normalizedOldTag, normalizedNewTag)) {
+                updatedFiles++;
+            }
+        }
+
+        log.info("Renamed tag '{}' -> '{}' in folder '{}' taggedFiles={} updatedFiles={}",
+                normalizedOldTag,
+                normalizedNewTag,
+                selection.parent(),
+                selection.sameFolder().size(),
+                updatedFiles);
+
+        return new FolderTagRenameResult(
+                selection.parent().toString(),
+                normalizedOldTag,
+                normalizedNewTag,
+                selection.sameFolder().size(),
+                updatedFiles
+        );
+    }
+
+    @Transactional
+    public PhotoTagUpdateResult addTagToSingleItem(String filePath, String tag) {
         String normalizedPath = normalizePath(filePath);
         String normalizedTag = normalizeTag(tag);
+
+        PhotoMetadataEntity selected = photoMetadataRepository.findByFilePath(normalizedPath)
+                .orElseThrow(() -> new IllegalArgumentException("Photo not found: " + normalizedPath));
+
+        boolean updated = selected.addManualTag(normalizedTag);
+        log.info("Applied single-photo tag '{}' to '{}' updated={}", normalizedTag, selected.getFilePath(), updated);
+        return new PhotoTagUpdateResult(selected.getFilePath(), normalizedTag, updated);
+    }
+
+    @Transactional
+    public PhotoTagUpdateResult removeTagFromSingleItem(String filePath, String tag) {
+        String normalizedPath = normalizePath(filePath);
+        String normalizedTag = normalizeTag(tag);
+
+        PhotoMetadataEntity selected = photoMetadataRepository.findByFilePath(normalizedPath)
+                .orElseThrow(() -> new IllegalArgumentException("Photo not found: " + normalizedPath));
+
+        boolean updated = selected.removeManualTag(normalizedTag);
+        log.info("Removed single-photo tag '{}' from '{}' updated={}", normalizedTag, selected.getFilePath(), updated);
+        return new PhotoTagUpdateResult(selected.getFilePath(), normalizedTag, updated);
+    }
+
+    @Transactional
+    public PhotoTagRenameResult renameTagInSingleItem(String filePath, String oldTag, String newTag) {
+        String normalizedPath = normalizePath(filePath);
+        String normalizedOldTag = normalizeTag(oldTag);
+        String normalizedNewTag = normalizeTag(newTag);
+
+        PhotoMetadataEntity selected = photoMetadataRepository.findByFilePath(normalizedPath)
+                .orElseThrow(() -> new IllegalArgumentException("Photo not found: " + normalizedPath));
+
+        boolean updated = selected.renameManualTag(normalizedOldTag, normalizedNewTag);
+        log.info("Renamed single-photo tag '{}' -> '{}' on '{}' updated={}",
+                normalizedOldTag,
+                normalizedNewTag,
+                selected.getFilePath(),
+                updated);
+
+        return new PhotoTagRenameResult(selected.getFilePath(), normalizedOldTag, normalizedNewTag, updated);
+    }
+
+    private FolderSelection resolveFolderSelection(String filePath) {
+        String normalizedPath = normalizePath(filePath);
 
         PhotoMetadataEntity selected = photoMetadataRepository.findByFilePath(normalizedPath)
                 .orElseThrow(() -> new IllegalArgumentException("Photo not found: " + normalizedPath));
@@ -46,33 +162,7 @@ public class FolderTagService {
                 .filter(entity -> belongsToParentFolder(entity.getFilePath(), parent))
                 .toList();
 
-        int updatedFiles = 0;
-        for (PhotoMetadataEntity entity : sameFolder) {
-            if (entity.addManualTag(normalizedTag)) {
-                updatedFiles++;
-            }
-        }
-
-        log.info("Applied tag '{}' to folder '{}' taggedFiles={} updatedFiles={}",
-                normalizedTag,
-                parent,
-                sameFolder.size(),
-                updatedFiles);
-
-        return new FolderTagUpdateResult(parent.toString(), normalizedTag, sameFolder.size(), updatedFiles);
-    }
-
-    @Transactional
-    public PhotoTagUpdateResult addTagToSingleItem(String filePath, String tag) {
-        String normalizedPath = normalizePath(filePath);
-        String normalizedTag = normalizeTag(tag);
-
-        PhotoMetadataEntity selected = photoMetadataRepository.findByFilePath(normalizedPath)
-                .orElseThrow(() -> new IllegalArgumentException("Photo not found: " + normalizedPath));
-
-        boolean updated = selected.addManualTag(normalizedTag);
-        log.info("Applied single-photo tag '{}' to '{}' updated={}", normalizedTag, selected.getFilePath(), updated);
-        return new PhotoTagUpdateResult(selected.getFilePath(), normalizedTag, updated);
+        return new FolderSelection(parent, sameFolder);
     }
 
     private boolean belongsToParentFolder(String filePath, Path parent) {
@@ -100,5 +190,8 @@ public class FolderTagService {
             throw new IllegalArgumentException("tag must not be blank");
         }
         return normalized;
+    }
+
+    private record FolderSelection(Path parent, List<PhotoMetadataEntity> sameFolder) {
     }
 }

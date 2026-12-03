@@ -1,6 +1,8 @@
 package it.mlf.fotobatch.controller;
 
+import it.mlf.fotobatch.model.FolderTagRenameResult;
 import it.mlf.fotobatch.model.FolderTagUpdateResult;
+import it.mlf.fotobatch.model.PhotoTagRenameResult;
 import it.mlf.fotobatch.model.PhotoTagUpdateResult;
 import it.mlf.fotobatch.model.TagExportItem;
 import it.mlf.fotobatch.model.TagExportPayload;
@@ -73,6 +75,80 @@ class TagControllerTest {
     }
 
     @Test
+    void shouldRemoveFolderTag() throws Exception {
+        when(folderTagService.removeTagFromFolderOfItem("/photos/trip/a.jpg", "Family Day"))
+                .thenReturn(new FolderTagUpdateResult("/photos/trip", "Family Day", 3, 2));
+
+        mockMvc.perform(post("/api/gallery/tag/remove")
+                        .contentType("application/json")
+                        .content("""
+                                {"path":"/photos/trip/a.jpg","tag":"Family Day"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.folderPath").value("/photos/trip"))
+                .andExpect(jsonPath("$.tag").value("Family Day"))
+                .andExpect(jsonPath("$.updatedFiles").value(2));
+
+        verify(folderTagService).removeTagFromFolderOfItem(eq("/photos/trip/a.jpg"), eq("Family Day"));
+    }
+
+    @Test
+    void shouldRemoveSinglePhotoTag() throws Exception {
+        when(folderTagService.removeTagFromSingleItem("/photos/trip/a.jpg", "Family Day"))
+                .thenReturn(new PhotoTagUpdateResult("/photos/trip/a.jpg", "Family Day", true));
+
+        mockMvc.perform(post("/api/gallery/tag/single/remove")
+                        .contentType("application/json")
+                        .content("""
+                                {"path":"/photos/trip/a.jpg","tag":"Family Day"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.filePath").value("/photos/trip/a.jpg"))
+                .andExpect(jsonPath("$.tag").value("Family Day"))
+                .andExpect(jsonPath("$.updated").value(true));
+
+        verify(folderTagService).removeTagFromSingleItem(eq("/photos/trip/a.jpg"), eq("Family Day"));
+    }
+
+    @Test
+    void shouldRenameFolderTag() throws Exception {
+        when(folderTagService.renameTagInFolderOfItem("/photos/trip/a.jpg", "Family Day", "Birthday"))
+                .thenReturn(new FolderTagRenameResult("/photos/trip", "Family Day", "Birthday", 3, 3));
+
+        mockMvc.perform(post("/api/gallery/tag/update")
+                        .contentType("application/json")
+                        .content("""
+                                {"path":"/photos/trip/a.jpg","tag":"Family Day","newTag":"Birthday"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.folderPath").value("/photos/trip"))
+                .andExpect(jsonPath("$.oldTag").value("Family Day"))
+                .andExpect(jsonPath("$.newTag").value("Birthday"))
+                .andExpect(jsonPath("$.updatedFiles").value(3));
+
+        verify(folderTagService).renameTagInFolderOfItem(eq("/photos/trip/a.jpg"), eq("Family Day"), eq("Birthday"));
+    }
+
+    @Test
+    void shouldRenameSinglePhotoTag() throws Exception {
+        when(folderTagService.renameTagInSingleItem("/photos/trip/a.jpg", "Family Day", "Birthday"))
+                .thenReturn(new PhotoTagRenameResult("/photos/trip/a.jpg", "Family Day", "Birthday", true));
+
+        mockMvc.perform(post("/api/gallery/tag/single/update")
+                        .contentType("application/json")
+                        .content("""
+                                {"path":"/photos/trip/a.jpg","tag":"Family Day","newTag":"Birthday"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.filePath").value("/photos/trip/a.jpg"))
+                .andExpect(jsonPath("$.oldTag").value("Family Day"))
+                .andExpect(jsonPath("$.newTag").value("Birthday"))
+                .andExpect(jsonPath("$.updated").value(true));
+
+        verify(folderTagService).renameTagInSingleItem(eq("/photos/trip/a.jpg"), eq("Family Day"), eq("Birthday"));
+    }
+
+    @Test
     void shouldReturnBadRequestWhenPayloadIsInvalid() throws Exception {
         mockMvc.perform(post("/api/gallery/tag")
                         .contentType("application/json")
@@ -85,6 +161,34 @@ class TagControllerTest {
                         .contentType("application/json")
                         .content("""
                                 {"path":"/photos/trip/a.jpg","tag":"   "}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/gallery/tag/remove")
+                        .contentType("application/json")
+                        .content("""
+                                {"path":"/photos/trip/a.jpg","tag":"   "}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/gallery/tag/single/remove")
+                        .contentType("application/json")
+                        .content("""
+                                {"path":"/photos/trip/a.jpg","tag":"   "}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/gallery/tag/update")
+                        .contentType("application/json")
+                        .content("""
+                                {"path":"/photos/trip/a.jpg","tag":"Family Day","newTag":"   "}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/gallery/tag/single/update")
+                        .contentType("application/json")
+                        .content("""
+                                {"path":"/photos/trip/a.jpg","tag":"Family Day","newTag":"   "}
                                 """))
                 .andExpect(status().isBadRequest());
     }

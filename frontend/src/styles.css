@@ -164,6 +164,60 @@ img {
   word-break: break-all;
 }
 
+.tag-section {
+  margin-bottom: 10px;
+}
+
+.tag-actions-inline {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin: 6px 0 10px;
+  overflow-x: auto;
+}
+
+.tag-link {
+  color: #b3261e;
+  font-size: 0.9rem;
+  text-decoration: none;
+  text-transform: lowercase;
+}
+
+.tag-link:hover {
+  text-decoration: underline;
+}
+
+.tag-link.disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.tag-name {
+  text-decoration: underline;
+}
+
+.tag-pipe {
+  color: #b3261e;
+}
+
+.tag-add-section,
+.file-actions-section {
+  background: #f8fafd;
+  border: 1px solid #dfe7f3;
+  border-radius: 10px;
+  margin-top: 10px;
+  padding: 10px;
+}
+
+.tag-input {
+  border: 1px solid #c8d4e8;
+  border-radius: 0;
+  margin-bottom: 10px;
+  min-width: 25ch;
+  padding: 10px 12px;
+  width: min(100%, 34ch);
+}
+
 pre {
   background: #f3f6fb;
   border-radius: 8px;

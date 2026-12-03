@@ -214,7 +214,46 @@ public class PhotoMetadataEntity {
         }
 
         tags.add(normalizedTag);
-        this.manualTags = String.join("\n", tags);
+        setManualTagsFromList(tags);
+        return true;
+    }
+
+    public boolean removeManualTag(String rawTag) {
+        String normalizedTag = normalizeTag(rawTag);
+        if (normalizedTag == null) {
+            return false;
+        }
+
+        List<String> tags = new ArrayList<>(getManualTagList());
+        boolean removed = tags.removeIf(existing -> existing.equalsIgnoreCase(normalizedTag));
+        if (!removed) {
+            return false;
+        }
+
+        setManualTagsFromList(tags);
+        return true;
+    }
+
+    public boolean renameManualTag(String rawOldTag, String rawNewTag) {
+        String normalizedOldTag = normalizeTag(rawOldTag);
+        String normalizedNewTag = normalizeTag(rawNewTag);
+        if (normalizedOldTag == null || normalizedNewTag == null) {
+            return false;
+        }
+
+        List<String> tags = new ArrayList<>(getManualTagList());
+        boolean hadOldTag = tags.stream().anyMatch(existing -> existing.equalsIgnoreCase(normalizedOldTag));
+        if (!hadOldTag) {
+            return false;
+        }
+
+        tags.removeIf(existing -> existing.equalsIgnoreCase(normalizedOldTag));
+        boolean hasNewTag = tags.stream().anyMatch(existing -> existing.equalsIgnoreCase(normalizedNewTag));
+        if (!hasNewTag) {
+            tags.add(normalizedNewTag);
+        }
+
+        setManualTagsFromList(tags);
         return true;
     }
 
@@ -276,5 +315,9 @@ public class PhotoMetadataEntity {
             return null;
         }
         return normalized.toLowerCase(Locale.ROOT);
+    }
+
+    private void setManualTagsFromList(List<String> tags) {
+        this.manualTags = tags.isEmpty() ? null : String.join("\n", tags);
     }
 }
