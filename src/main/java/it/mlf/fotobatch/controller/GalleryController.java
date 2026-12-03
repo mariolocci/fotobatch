@@ -1,12 +1,18 @@
 package it.mlf.fotobatch.controller;
 
 import it.mlf.fotobatch.entity.PhotoMetadataEntity;
+import it.mlf.fotobatch.model.FolderTagRequest;
+import it.mlf.fotobatch.model.FolderTagUpdateResult;
 import it.mlf.fotobatch.model.SearchFacets;
+import it.mlf.fotobatch.model.PhotoDeleteResult;
 import it.mlf.fotobatch.model.PhotoSearchItem;
 import it.mlf.fotobatch.model.PhotoSearchPage;
+import it.mlf.fotobatch.service.FolderTagService;
+import it.mlf.fotobatch.service.PhotoDeleteService;
 import it.mlf.fotobatch.service.PhotoPresentationService;
 import it.mlf.fotobatch.service.SearchFacetService;
 import it.mlf.fotobatch.service.SearchService;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -14,15 +20,20 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import javax.imageio.ImageIO;
 import java.awt.Graphics2D;
@@ -51,6 +62,8 @@ public class GalleryController {
     private final SearchService searchService;
     private final SearchFacetService searchFacetService;
     private final PhotoPresentationService photoPresentationService;
+    private final PhotoDeleteService photoDeleteService;
+ 
 
     @GetMapping("/facets")
     public SearchFacets facets() {
@@ -65,21 +78,25 @@ public class GalleryController {
                                   @RequestParam(name = "month", required = false) @Min(1) @Max(12) Integer month,
                                   @RequestParam(name = "year", required = false) @Min(1) Integer year,
                                   @RequestParam(name = "locality", required = false) String locality,
+                                  @RequestParam(name = "tag", required = false) String manualTag,
                                   @RequestParam(name = "syntax", defaultValue = "metadata") String syntax) {
-        log.info("GET /api/gallery/search page={} size={} syntax={} hasQuery={} month={} year={} locality={}",
+        log.info("GET /api/gallery/search page={} size={} syntax={} hasQuery={} month={} year={} locality={} tag={}",
                 page,
                 size,
                 syntax,
                 query != null && !query.isBlank(),
                 month,
                 year,
-                locality);
+                locality,
+                manualTag);
         int from = page * size;
         int fetchLimit = from + size + 1;
 
         List<PhotoMetadataEntity> rawHits;
         if (locality != null && !locality.isBlank()) {
             rawHits = searchService.searchByLocality(locality, fetchLimit);
+        } else if (manualTag != null && !manualTag.isBlank()) {
+            rawHits = searchService.searchByManualTag(manualTag, fetchLimit);
         } else if (month != null || year != null) {
             if (month == null || year == null) {
                 throw new IllegalArgumentException("month and year must be provided together");
@@ -167,6 +184,25 @@ public class GalleryController {
         return fileResponse(file);
     }
 
+    @GetMapping("/photo/original")
+    public ResponseEntity<byte[]> downloadOriginalPhoto(@RequestParam("path") @NotBlank String path) throws IOException {
+        log.info("GET /api/gallery/photo/original path={}", path);
+        Path file = Path.of(path);
+        if (!Files.isRegularFile(file)) {
+            log.warn("Original photo source not found: {}", path);
+            return ResponseEntity.notFound().build();
+        }
+
+        return originalFileResponse(file);
+    }
+
+    @DeleteMapping("/photo")
+    public PhotoDeleteResult deletePhoto(@RequestParam("path") @NotBlank String path) {
+        log.info("DELETE /api/gallery/photo path={}", path);
+        return photoDeleteService.deletePhotoAndCompanions(path);
+    }
+
+    
     private byte[] convertDngToJpeg(Path file) throws IOException {
         log.debug("Converting DNG to JPEG for {}", file);
         BufferedImage image = readDngUsingDcrawEmu(file);
@@ -215,6 +251,21 @@ public class GalleryController {
                 .contentType(mediaType)
                 .header(HttpHeaders.CACHE_CONTROL, CacheControl.maxAge(Duration.ofMinutes(15)).cachePublic().getHeaderValue())
                 .body(bytes);
+    }
+
+    private ResponseEntity<byte[]> originalFileResponse(Path file) throws IOException {
+        byte[] bytes = Files.readAllBytes(file);
+        MediaType mediaType = detectMediaType(file);
+        String fileName = file.getFileName() != null ? file.getFileName().toString() : "photo";
+
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + sanitizeFileName(fileName) + "\"")
+                .body(bytes);
+    }
+
+    private String sanitizeFileName(String fileName) {
+        return fileName.replace("\"", "").replace("\r", "").replace("\n", "");
     }
 
     private BufferedImage readDngUsingDcrawEmu(Path dngFile) throws IOException {

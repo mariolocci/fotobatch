@@ -11,4 +11,6 @@ public interface PhotoMetadataRepository extends JpaRepository<PhotoMetadataEnti
     Optional<PhotoMetadataEntity> findByFilePath(String filePath);
 
     List<PhotoMetadataEntity> findAllByMetadataHash(String metadataHash);
+
+    List<PhotoMetadataEntity> findAllByFilePathStartingWith(String filePathPrefix);
 }

@@ -1,5 +1,7 @@
 # fotobatch
 
+<img src="./fotobatch.png" alt="fotobatch" style="max-width: 100%; height: auto;" />
+
 `fotobatch` e' un batch Maven che:
 
 - legge un file di input con una lista di percorsi (uno per riga)

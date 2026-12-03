@@ -31,8 +31,41 @@ public class SearchFacetService {
         log.info("Loading gallery facets");
         List<SearchFacetValue> monthYears = loadMonthYearFacets();
         List<SearchFacetValue> localities = loadLocalityFacets();
-        log.debug("Loaded facets monthYears={} localities={}", monthYears.size(), localities.size());
-        return new SearchFacets(monthYears, localities);
+        List<SearchFacetValue> manualTags = loadManualTagFacets();
+        log.debug("Loaded facets monthYears={} localities={} manualTags={}",
+                monthYears.size(),
+                localities.size(),
+                manualTags.size());
+        return new SearchFacets(monthYears, localities, manualTags);
+    }
+
+    private List<SearchFacetValue> loadManualTagFacets() {
+        List<String> rows = entityManager.createQuery("""
+                        select p.manualTags
+                        from PhotoMetadataEntity p
+                        where p.manualTags is not null
+                          and trim(p.manualTags) <> ''
+                        """, String.class)
+                .getResultList();
+
+        Map<String, Long> counters = new LinkedHashMap<>();
+        for (String tagsBlock : rows) {
+            if (tagsBlock == null || tagsBlock.isBlank()) {
+                continue;
+            }
+            for (String rawTag : tagsBlock.split("\\R")) {
+                String normalized = normalizeTag(rawTag);
+                if (normalized.isEmpty()) {
+                    continue;
+                }
+                counters.merge(normalized, 1L, Long::sum);
+            }
+        }
+
+        return counters.entrySet().stream()
+                .map(entry -> new SearchFacetValue(entry.getKey(), entry.getKey(), entry.getValue()))
+                .sorted(Comparator.comparing(SearchFacetValue::label, String.CASE_INSENSITIVE_ORDER))
+                .toList();
     }
 
     private List<SearchFacetValue> loadMonthYearFacets() {
@@ -113,6 +146,11 @@ public class SearchFacetService {
     }
 
     private String normalizeLocality(String value) {
+        String compact = value == null ? "" : value.trim().replaceAll("\\s+", " ");
+        return compact.toLowerCase(Locale.ROOT);
+    }
+
+    private String normalizeTag(String value) {
         String compact = value == null ? "" : value.trim().replaceAll("\\s+", " ");
         return compact.toLowerCase(Locale.ROOT);
     }

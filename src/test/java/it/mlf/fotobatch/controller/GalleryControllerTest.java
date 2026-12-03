@@ -2,9 +2,11 @@ package it.mlf.fotobatch.controller;
 
 import it.mlf.fotobatch.entity.PhotoMetadataEntity;
 import it.mlf.fotobatch.model.MetadataFieldValues;
+import it.mlf.fotobatch.model.PhotoDeleteResult;
 import it.mlf.fotobatch.model.SearchFacetValue;
 import it.mlf.fotobatch.model.SearchFacets;
 import it.mlf.fotobatch.model.PhotoSearchItem;
+import it.mlf.fotobatch.service.PhotoDeleteService;
 import it.mlf.fotobatch.service.PhotoPresentationService;
 import it.mlf.fotobatch.service.SearchFacetService;
 import it.mlf.fotobatch.service.SearchService;
@@ -25,7 +27,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -47,6 +52,9 @@ class GalleryControllerTest {
     @MockBean
     private PhotoPresentationService photoPresentationService;
 
+    @MockBean
+    private PhotoDeleteService photoDeleteService;
+
     @Test
     void shouldReturnPagedResults() throws Exception {
         PhotoMetadataEntity entity = sampleEntity();
@@ -59,6 +67,7 @@ class GalleryControllerTest {
                 "jpg",
                 "4.2 MB",
                 "{\"cameraModel\":\"D750\"}",
+                List.of(),
                 List.of()
         );
 
@@ -83,14 +92,16 @@ class GalleryControllerTest {
     void shouldReturnFacets() throws Exception {
         SearchFacets facets = new SearchFacets(
                 List.of(new SearchFacetValue("2024-05", "05/2024", 10)),
-                List.of(new SearchFacetValue("Rome", "Rome", 7))
+                List.of(new SearchFacetValue("Rome", "Rome", 7)),
+                List.of(new SearchFacetValue("family day", "family day", 3))
         );
         when(searchFacetService.loadFacets()).thenReturn(facets);
 
         mockMvc.perform(get("/api/gallery/facets"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.monthYears[0].key").value("2024-05"))
-                .andExpect(jsonPath("$.localities[0].label").value("Rome"));
+                .andExpect(jsonPath("$.localities[0].label").value("Rome"))
+                .andExpect(jsonPath("$.manualTags[0].label").value("family day"));
     }
 
     @Test
@@ -105,6 +116,7 @@ class GalleryControllerTest {
                 "jpg",
                 "4.2 MB",
                 "{\"cameraModel\":\"D750\"}",
+                List.of(),
                 List.of()
         );
         when(searchService.searchByMonthAndYear(5, 2024, 3)).thenReturn(List.of(entity, entity, entity));
@@ -133,6 +145,7 @@ class GalleryControllerTest {
                 "jpg",
                 "4.2 MB",
                 "{\"cameraModel\":\"D750\"}",
+                List.of(),
                 List.of()
         );
         when(searchService.searchByLocality("Rome", 3)).thenReturn(List.of(entity, entity, entity));
@@ -146,6 +159,34 @@ class GalleryControllerTest {
                 .andExpect(jsonPath("$.items.length()").value(2));
 
         verify(searchService).searchByLocality(eq("Rome"), eq(3));
+    }
+
+    @Test
+    void shouldSearchByManualTagFilter() throws Exception {
+        PhotoMetadataEntity entity = sampleEntity();
+        PhotoSearchItem item = new PhotoSearchItem(
+                "/photos/a.jpg",
+                "Rome - a.jpg",
+                "2024:05:12 10:11:12",
+                "Nikon D750",
+                "6016x4016",
+                "jpg",
+                "4.2 MB",
+                "{\"cameraModel\":\"D750\"}",
+                List.of("family day"),
+                List.of()
+        );
+        when(searchService.searchByManualTag("family day", 3)).thenReturn(List.of(entity, entity, entity));
+        when(photoPresentationService.toSearchItem(entity)).thenReturn(item);
+
+        mockMvc.perform(get("/api/gallery/search")
+                        .queryParam("tag", "family day")
+                        .queryParam("page", "0")
+                        .queryParam("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(2));
+
+        verify(searchService).searchByManualTag(eq("family day"), eq(3));
     }
 
     @Test
@@ -172,6 +213,20 @@ class GalleryControllerTest {
                         .queryParam("path", imagePath.toString()))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType("image/jpeg"));
+    }
+
+    @Test
+    void shouldDownloadExactOriginalFile() throws Exception {
+        Path dngPath = tempDir.resolve("sample-original.dng");
+        byte[] expected = new byte[]{10, 20, 30, 40, 50};
+        Files.write(dngPath, expected);
+
+        mockMvc.perform(get("/api/gallery/photo/original")
+                        .queryParam("path", dngPath.toString()))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(expected))
+                .andExpect(header().string("Content-Disposition", containsString("attachment;")))
+                .andExpect(header().string("Content-Disposition", containsString("sample-original.dng")));
     }
 
     @Test
@@ -209,6 +264,26 @@ class GalleryControllerTest {
         mockMvc.perform(get("/api/gallery/photo")
                         .queryParam("path", dngPath.toString()))
                 .andExpect(status().isUnsupportedMediaType());
+    }
+
+    @Test
+    void shouldDeletePhotoAndCompanionFormats() throws Exception {
+        when(photoDeleteService.deletePhotoAndCompanions("/photos/events/shot01.jpg"))
+                .thenReturn(new PhotoDeleteResult(
+                        "/photos/events/shot01.jpg",
+                        2,
+                        2,
+                        List.of("/photos/events/shot01.jpg", "/photos/events/shot01.dng")));
+
+        mockMvc.perform(delete("/api/gallery/photo")
+                        .queryParam("path", "/photos/events/shot01.jpg"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requestedPath").value("/photos/events/shot01.jpg"))
+                .andExpect(jsonPath("$.deletedFiles").value(2))
+                .andExpect(jsonPath("$.deletedMetadataEntries").value(2))
+                .andExpect(jsonPath("$.deletedPaths[1]").value("/photos/events/shot01.dng"));
+
+        verify(photoDeleteService).deletePhotoAndCompanions(eq("/photos/events/shot01.jpg"));
     }
 
     private PhotoMetadataEntity sampleEntity() {

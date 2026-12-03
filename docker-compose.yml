@@ -1,0 +1,48 @@
+services:
+  backend-build:
+    image: maven:3.9-eclipse-temurin-21
+    container_name: fotobatch-build
+    working_dir: /workspace
+    command: ["mvn", "-DskipTests", "clean", "package"]
+    volumes:
+      - /home/mariolocci/git_repository/fotobatch:/workspace
+      - m2-cache:/root/.m2
+    restart: "no"
+
+  fotobatch:
+    image: eclipse-temurin:21-jre
+    container_name: fotobatch-app
+    working_dir: /app
+    command: ["java", "-jar", "/app/target/fotobatch-0.0.1-SNAPSHOT.jar"]
+    ports:
+      - "8081:8081"
+    volumes:
+      # Keep DB and Lucene index on host at the same relative path used by application.properties (./target/...)
+      - /home/mariolocci/git_repository/fotobatch/indici:/app/target
+      # Indexing roots must be visible inside container with same absolute paths listed in indexing-paths.txt
+      - /home/mariolocci/Pictures/Camera/recup_dir.1:/home/mariolocci/Pictures/Camera/recup_dir.1:ro
+      - /mnt/disk2tb/schede_SD:/mnt/disk2tb/schede_SD:ro
+    depends_on:
+      backend-build:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  frontend:
+    image: node:20-alpine
+    container_name: fotobatch-frontend
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0 --port 5174"
+    environment:
+      - VITE_API_PROXY_TARGET=http://fotobatch:8081
+    ports:
+      - "5174:5174"
+    volumes:
+      - /home/mariolocci/git_repository/fotobatch/frontend:/app
+      - frontend-node-modules:/app/node_modules
+    depends_on:
+      - fotobatch
+    restart: unless-stopped
+
+volumes:
+  frontend-node-modules:
+  m2-cache:
